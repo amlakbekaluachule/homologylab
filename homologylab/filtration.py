@@ -1,0 +1,229 @@
+"""Filtrations and persistent homology.
+
+A *filtration* is a nested sequence of simplicial complexes
+K_0 subset K_1 subset ... subset K_N, recorded here as an ordered list of
+(simplex, value) pairs: each simplex enters the complex at its value, and
+faces never enter after their cofaces.  As the value grows, homology
+classes are *born* (a simplex creates a new cycle) and *die* (a simplex
+fills a cycle in).  The standard matrix-reduction algorithm pairs each
+creator simplex with the simplex that destroys its class, producing
+persistence pairs (birth, death) per dimension.  Long-lived pairs are the
+signal; short-lived pairs are noise.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Iterable
+from dataclasses import dataclass
+from itertools import combinations
+
+import numpy as np
+
+from .complex import Simplex, SimplicialComplex, boundary_faces
+
+
+@dataclass(frozen=True)
+class PersistencePair:
+    """One homology class: born at ``birth``, dying at ``death``.
+
+    ``death`` is ``math.inf`` for essential classes that never die within
+    the filtration.  ``creator`` / ``destroyer`` are the simplices whose
+    addition created / destroyed the class (destroyer is None if essential).
+    """
+
+    dim: int
+    birth: float
+    death: float
+    creator: Simplex
+    destroyer: Simplex | None = None
+
+    @property
+    def persistence(self) -> float:
+        return self.death - self.birth
+
+    @property
+    def is_essential(self) -> bool:
+        return math.isinf(self.death)
+
+
+class Filtration:
+    """An ordered list of (simplex, value) entries forming a filtration."""
+
+    def __init__(self, entries: Iterable[tuple[Iterable[int], float]]) -> None:
+        cleaned: dict[Simplex, float] = {}
+        for simplex, value in entries:
+            simplex = tuple(sorted({int(v) for v in simplex}))
+            if not simplex:
+                raise ValueError("empty simplex in filtration")
+            value = float(value)
+            # A simplex enters at the earliest value it is given; faces are
+            # forced in no later than their cofaces below.
+            if simplex not in cleaned or value < cleaned[simplex]:
+                cleaned[simplex] = value
+        # Close under faces: every face must be present, entering no later
+        # than the simplex itself.
+        for simplex, value in list(cleaned.items()):
+            for size in range(1, len(simplex)):
+                for face in combinations(simplex, size):
+                    if face not in cleaned or cleaned[face] > value:
+                        cleaned[face] = value
+        # Total order refining the filtration: by value, then dimension
+        # (faces before cofaces at equal value), then lexicographic.
+        self._entries: list[tuple[Simplex, float]] = sorted(
+            cleaned.items(), key=lambda kv: (kv[1], len(kv[0]), kv[0])
+        )
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    def __iter__(self):
+        return iter(self._entries)
+
+    @property
+    def entries(self) -> list[tuple[Simplex, float]]:
+        return list(self._entries)
+
+    @property
+    def simplices(self) -> list[Simplex]:
+        return [s for s, _ in self._entries]
+
+    @property
+    def values(self) -> list[float]:
+        return [v for _, v in self._entries]
+
+    def complex_at(self, threshold: float) -> SimplicialComplex:
+        """The subcomplex of simplices with value <= threshold."""
+        return SimplicialComplex([s for s, v in self._entries if v <= threshold])
+
+    def persistence(self) -> list[PersistencePair]:
+        """Compute persistence pairs by standard GF(2) matrix reduction.
+
+        Columns of the total boundary matrix are processed left to right.
+        Each column is reduced by earlier columns sharing its lowest
+        (largest-index) 1-entry, the *low* pivot.  A column that reduces
+        to zero creates a homology class; a column that survives pairs its
+        low pivot (the creator) with itself (the destroyer).
+        """
+        index = {s: i for i, s in enumerate(self.simplices)}
+        pivot_column: dict[int, int] = {}  # low row -> reduced column bitset
+        paired_creator: dict[int, int] = {}  # creator index -> destroyer index
+        creators: list[int] = []
+
+        # Clearing optimisation (Chen-Kerber): process dimensions from
+        # high to low.  A simplex already known to be a paired creator
+        # (from the dimension above) has a column that reduces to zero,
+        # so its reduction can be skipped entirely.
+        by_dim: dict[int, list[int]] = {}
+        for j, (simplex, _value) in enumerate(self._entries):
+            by_dim.setdefault(len(simplex) - 1, []).append(j)
+        for dim in sorted(by_dim, reverse=True):
+            for j in by_dim[dim]:
+                if j in paired_creator:
+                    creators.append(j)
+                    continue
+                simplex = self._entries[j][0]
+                column = 0
+                for face in boundary_faces(simplex):
+                    column |= 1 << index[face]
+                while column:
+                    low = column.bit_length() - 1
+                    if low in pivot_column:
+                        column ^= pivot_column[low]
+                    else:
+                        pivot_column[low] = column
+                        paired_creator[low] = j
+                        break
+                else:
+                    # Reduced to zero (or a vertex): creates a class.
+                    creators.append(j)
+
+        pairs: list[PersistencePair] = []
+        for j in creators:
+            creator, birth = self._entries[j]
+            destroyer_index = paired_creator.get(j)
+            if destroyer_index is None:
+                pairs.append(
+                    PersistencePair(len(creator) - 1, birth, math.inf, creator, None)
+                )
+            else:
+                destroyer, death = self._entries[destroyer_index]
+                pairs.append(
+                    PersistencePair(len(creator) - 1, birth, death, creator, destroyer)
+                )
+        pairs.sort(key=lambda p: (p.dim, p.birth, p.death))
+        return pairs
+
+
+# ---------------------------------------------------------------------------
+# Vietoris-Rips filtrations from point clouds
+# ---------------------------------------------------------------------------
+
+def pairwise_distances(points: np.ndarray) -> np.ndarray:
+    """Euclidean distance matrix of an (n, d) point cloud."""
+    points = np.asarray(points, dtype=float)
+    if points.ndim != 2:
+        raise ValueError("points must be an (n, d) array")
+    diff = points[:, None, :] - points[None, :, :]
+    return np.sqrt(np.sum(diff * diff, axis=-1))
+
+
+def rips_filtration(
+    points: np.ndarray,
+    max_dim: int = 2,
+    threshold: float = math.inf,
+) -> Filtration:
+    """Vietoris-Rips filtration of a point cloud.
+
+    A simplex enters at its diameter (the largest pairwise distance among
+    its vertices); vertices enter at 0.  ``max_dim`` is the highest
+    homology dimension of interest, so simplices up to dimension
+    ``max_dim + 1`` are included -- a k-dimensional class is killed by a
+    (k+1)-simplex, and omitting those would leave spurious essential
+    classes.  Only simplices with diameter at most ``threshold`` are
+    included; cliques are grown from the threshold graph, so sparse
+    thresholds stay cheap even for a few hundred points.  With
+    ``threshold=inf`` every clique is present, which grows combinatorially
+    -- pass a threshold for clouds beyond ~25 points.
+    """
+    distances = pairwise_distances(points)
+    n = distances.shape[0]
+    entries: list[tuple[Simplex, float]] = [((i,), 0.0) for i in range(n)]
+    simplex_dim_limit = max_dim + 1
+    if simplex_dim_limit < 1 or n < 2:
+        return Filtration(entries)
+
+    adjacency: list[set[int]] = [set() for _ in range(n)]
+    for i, j in combinations(range(n), 2):
+        if distances[i, j] <= threshold:
+            adjacency[i].add(j)
+            adjacency[j].add(i)
+            entries.append(((i, j), float(distances[i, j])))
+
+    def grow(clique: Simplex, candidates: set[int]) -> None:
+        if len(clique) - 1 >= simplex_dim_limit:
+            return
+        for v in sorted(candidates):
+            if v <= clique[-1]:
+                continue
+            new_clique = clique + (v,)
+            diameter = max(
+                float(distances[a, b]) for a, b in combinations(new_clique, 2)
+            )
+            entries.append((new_clique, diameter))
+            grow(new_clique, candidates & adjacency[v])
+
+    if simplex_dim_limit >= 2:
+        for i in range(n):
+            grow((i,), {j for j in adjacency[i] if j > i})
+    return Filtration(entries)
+
+
+def persistence_pairs(
+    points: np.ndarray,
+    max_dim: int = 2,
+    threshold: float = math.inf,
+) -> list[PersistencePair]:
+    """Rips persistence pairs of a point cloud, dimensions <= max_dim."""
+    pairs = rips_filtration(points, max_dim=max_dim, threshold=threshold).persistence()
+    return [p for p in pairs if p.dim <= max_dim]

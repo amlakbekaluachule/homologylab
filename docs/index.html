@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HomologyLab — Interactive Persistent Homology Playground</title>
+<meta name="description" content="Drag points, grow a Vietoris–Rips complex, and watch Betti numbers, barcodes and persistence diagrams update live.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1>Homology<span>Lab</span></h1>
+    <p class="tagline">Persistent homology, live in your browser. Grow balls around points,
+    watch loops be born and die, and read the barcode of the shape.</p>
+  </div>
+  <a class="repo-link" href="https://github.com/amlakbekaluachule/homologylab">View the Python engine ↗</a>
+</header>
+
+<main>
+  <section class="stage card">
+    <div class="stage-head">
+      <div class="presets" id="presets">
+        <button data-preset="circle" class="active">Circle</button>
+        <button data-preset="noisy">Noisy circle</button>
+        <button data-preset="eight">Figure eight</button>
+        <button data-preset="clusters">Two clusters</button>
+        <button data-preset="moons">Two moons</button>
+        <button data-preset="random">Random</button>
+      </div>
+      <div class="stage-actions">
+        <button id="jitter">Jitter</button>
+        <button id="undo">Remove point</button>
+        <button id="clear">Clear</button>
+      </div>
+    </div>
+    <canvas id="canvas" width="760" height="560"></canvas>
+    <div class="controls">
+      <button id="play" aria-label="Animate epsilon">▶</button>
+      <label for="epsilon">ε (Rips diameter)</label>
+      <input type="range" id="epsilon" min="0" max="2.4" step="0.005" value="0.45">
+      <output id="epsilon-value">0.450</output>
+    </div>
+    <p class="hint">Drag points to move them · click empty space to add a point (max 36) ·
+    an edge appears when two points are within ε, a triangle when all three pairs are.</p>
+  </section>
+
+  <aside>
+    <section class="card stats">
+      <h2>Homology at ε</h2>
+      <div class="betti">
+        <div><span class="beta" id="beta0">–</span><label>β₀ components</label></div>
+        <div><span class="beta" id="beta1">–</span><label>β₁ loops</label></div>
+        <div><span class="beta" id="chi">–</span><label>χ = V − E + T</label></div>
+      </div>
+      <p class="counts" id="counts"></p>
+      <p class="readout" id="readout"></p>
+    </section>
+
+    <section class="card">
+      <h2>Barcode <small>each bar = one homology class, birth → death</small></h2>
+      <canvas id="barcode" width="520" height="300"></canvas>
+      <p class="legend"><span class="swatch h0"></span>H₀ components
+        <span class="swatch h1"></span>H₁ loops · arrow = essential (never dies)</p>
+    </section>
+
+    <section class="card">
+      <h2>Persistence diagram <small>points far from the diagonal are real features</small></h2>
+      <canvas id="diagram" width="520" height="300"></canvas>
+    </section>
+  </aside>
+</main>
+
+<section class="card explainer">
+  <h2>What am I looking at?</h2>
+  <div class="columns">
+    <p><strong>The complex.</strong> At scale ε, the Vietoris–Rips complex connects every
+    pair of points within ε and fills every triangle whose three edges exist. As ε grows,
+    components merge, loops appear when a cycle closes, and loops die when triangles fill them in.</p>
+    <p><strong>Betti numbers</strong> count holes at the current scale: β₀ is the number of
+    connected components, β₁ the number of independent loops. They are computed here by
+    GF(2) ranks of boundary matrices — the same linear algebra as the Python package.</p>
+    <p><strong>Persistence</strong> tracks every class across all scales. Long bars are the
+    shape's true features (try the circle: one dominant H₁ bar); short bars are sampling noise.
+    The barcode and diagram are recomputed from scratch, by matrix reduction, every time you
+    move a point.</p>
+  </div>
+</section>
+
+<footer>
+  HomologyLab · simplicial complexes &amp; persistent homology over GF(2) ·
+  <a href="https://github.com/amlakbekaluachule/homologylab">github.com/amlakbekaluachule/homologylab</a>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
