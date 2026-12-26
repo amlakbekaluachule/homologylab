@@ -3,93 +3,429 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HomologyLab — Interactive Persistent Homology Playground</title>
-<meta name="description" content="Drag points, grow a Vietoris–Rips complex, and watch Betti numbers, barcodes and persistence diagrams update live.">
+<title>HomologyLab — Persistent Homology, Computed Live</title>
+<meta name="description" content="Drag points, grow a Vietoris–Rips complex, and watch Betti numbers, barcodes and persistence diagrams update live. A computational topology engine built from scratch.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <div>
-    <h1>Homology<span>Lab</span></h1>
-    <p class="tagline">Persistent homology, live in your browser. Grow balls around points,
-    watch loops be born and die, and read the barcode of the shape.</p>
+
+<nav class="nav" aria-label="Primary">
+  <div class="nav-inner">
+    <a class="wordmark" href="#top">HomologyLab</a>
+    <div class="nav-links">
+      <a href="#overview">Overview</a>
+      <a href="#playground">Playground</a>
+      <a href="#mathematics">Mathematics</a>
+      <a href="#results">Results</a>
+      <a href="#help">Help</a>
+      <a class="nav-cta" href="https://github.com/amlakbekaluachule/homologylab">GitHub</a>
+      <button type="button" class="nav-signin" id="nav-signin">Sign in</button>
+      <div class="avatar-wrap" id="avatar-wrap" hidden>
+        <button type="button" class="avatar" id="avatar-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Account menu"><span id="avatar-initials">?</span></button>
+        <div class="avatar-menu" id="avatar-menu" role="menu" hidden>
+          <p class="avatar-menu-head"><strong id="menu-name"></strong><span id="menu-email"></span></p>
+          <button type="button" role="menuitem" data-menu="profile">Profile</button>
+          <button type="button" role="menuitem" data-menu="experiments">Saved experiments</button>
+          <button type="button" role="menuitem" data-menu="settings">Settings</button>
+          <button type="button" role="menuitem" data-menu="signout">Sign out</button>
+        </div>
+      </div>
+    </div>
   </div>
-  <a class="repo-link" href="https://github.com/amlakbekaluachule/homologylab">View the Python engine ↗</a>
+</nav>
+<div id="view-home">
+
+<header class="hero" id="top">
+  <p class="eyebrow">Computational topology</p>
+  <h1>How many holes<br>does your data have?</h1>
+  <p class="hero-sub">HomologyLab computes persistent homology from first principles —
+  simplicial complexes, boundary matrices over GF(2), and the standard reduction
+  algorithm. The playground below runs the same mathematics in your browser.</p>
+  <div class="hero-actions">
+    <a class="btn-primary" href="#playground">Open the playground</a>
+    <a class="btn-link" href="https://github.com/amlakbekaluachule/homologylab">View the Python engine <span aria-hidden="true">›</span></a>
+  </div>
+  <dl class="hero-stats">
+    <div><dt>46</dt><dd>tests, all passing</dd></div>
+    <div><dt>GF(2)</dt><dd>bitset linear algebra</dd></div>
+    <div><dt>Exact</dt><dd>bottleneck &amp; Wasserstein-1</dd></div>
+    <div><dt>NumPy</dt><dd>the only dependency</dd></div>
+  </dl>
 </header>
 
-<main>
-  <section class="stage card">
-    <div class="stage-head">
-      <div class="presets" id="presets">
-        <button data-preset="circle" class="active">Circle</button>
-        <button data-preset="noisy">Noisy circle</button>
-        <button data-preset="eight">Figure eight</button>
-        <button data-preset="clusters">Two clusters</button>
-        <button data-preset="moons">Two moons</button>
-        <button data-preset="random">Random</button>
-      </div>
-      <div class="stage-actions">
-        <button id="jitter">Jitter</button>
-        <button id="undo">Remove point</button>
-        <button id="clear">Clear</button>
-      </div>
+<section class="section" id="overview">
+  <div class="wrap">
+    <h2 class="section-title">Shape, measured at every scale.</h2>
+    <p class="section-sub">A point cloud has no single shape — it has a shape at each
+    resolution. Persistent homology tracks components and loops as the scale grows,
+    and keeps the features that survive.</p>
+    <div class="features">
+      <article>
+        <h3>The complex</h3>
+        <p>At scale <span class="math">ε</span>, the Vietoris–Rips complex connects every
+        pair of points within <span class="math">ε</span> and fills every triangle whose
+        three edges exist. As <span class="math">ε</span> grows, components merge, loops
+        close, and triangles fill them in.</p>
+      </article>
+      <article>
+        <h3>Betti numbers</h3>
+        <p><span class="math">β<sub>0</sub></span> counts connected components;
+        <span class="math">β<sub>1</sub></span> counts independent loops. Both are computed
+        here from GF(2) ranks of boundary matrices — the same linear algebra as the
+        Python package, recomputed on every frame.</p>
+      </article>
+      <article>
+        <h3>Persistence</h3>
+        <p>Each homology class is born at one scale and dies at another. Long-lived pairs
+        are the shape's real features; short-lived pairs are sampling noise. The barcode
+        and diagram below are produced by matrix reduction, from scratch, every time
+        you move a point.</p>
+      </article>
     </div>
-    <canvas id="canvas" width="760" height="560"></canvas>
-    <div class="controls">
-      <button id="play" aria-label="Animate epsilon">▶</button>
-      <label for="epsilon">ε (Rips diameter)</label>
-      <input type="range" id="epsilon" min="0" max="2.4" step="0.005" value="0.45">
-      <output id="epsilon-value">0.450</output>
-    </div>
-    <p class="hint">Drag points to move them · click empty space to add a point (max 36) ·
-    an edge appears when two points are within ε, a triangle when all three pairs are.</p>
-  </section>
-
-  <aside>
-    <section class="card stats">
-      <h2>Homology at ε</h2>
-      <div class="betti">
-        <div><span class="beta" id="beta0">–</span><label>β₀ components</label></div>
-        <div><span class="beta" id="beta1">–</span><label>β₁ loops</label></div>
-        <div><span class="beta" id="chi">–</span><label>χ = V − E + T</label></div>
-      </div>
-      <p class="counts" id="counts"></p>
-      <p class="readout" id="readout"></p>
-    </section>
-
-    <section class="card">
-      <h2>Barcode <small>each bar = one homology class, birth → death</small></h2>
-      <canvas id="barcode" width="520" height="300"></canvas>
-      <p class="legend"><span class="swatch h0"></span>H₀ components
-        <span class="swatch h1"></span>H₁ loops · arrow = essential (never dies)</p>
-    </section>
-
-    <section class="card">
-      <h2>Persistence diagram <small>points far from the diagonal are real features</small></h2>
-      <canvas id="diagram" width="520" height="300"></canvas>
-    </section>
-  </aside>
-</main>
-
-<section class="card explainer">
-  <h2>What am I looking at?</h2>
-  <div class="columns">
-    <p><strong>The complex.</strong> At scale ε, the Vietoris–Rips complex connects every
-    pair of points within ε and fills every triangle whose three edges exist. As ε grows,
-    components merge, loops appear when a cycle closes, and loops die when triangles fill them in.</p>
-    <p><strong>Betti numbers</strong> count holes at the current scale: β₀ is the number of
-    connected components, β₁ the number of independent loops. They are computed here by
-    GF(2) ranks of boundary matrices — the same linear algebra as the Python package.</p>
-    <p><strong>Persistence</strong> tracks every class across all scales. Long bars are the
-    shape's true features (try the circle: one dominant H₁ bar); short bars are sampling noise.
-    The barcode and diagram are recomputed from scratch, by matrix reduction, every time you
-    move a point.</p>
   </div>
 </section>
 
+<section class="section section-alt" id="playground">
+  <div class="wrap">
+    <h2 class="section-title">The playground.</h2>
+    <p class="section-sub" id="preset-description">Eighteen points on a unit circle. Grow ε and watch one loop be born, persist, and eventually fill in.</p>
+
+    <div class="panel stage">
+      <div class="toolbar">
+        <div class="segmented" id="presets" role="group" aria-label="Point cloud presets">
+          <button type="button" data-preset="circle" class="active" aria-pressed="true">Circle</button>
+          <button type="button" data-preset="noisy" aria-pressed="false">Noisy circle</button>
+          <button type="button" data-preset="eight" aria-pressed="false">Figure eight</button>
+          <button type="button" data-preset="clusters" aria-pressed="false">Two clusters</button>
+          <button type="button" data-preset="moons" aria-pressed="false">Two moons</button>
+          <button type="button" data-preset="random" aria-pressed="false">Random</button>
+        </div>
+        <div class="toolbar-actions">
+          <button type="button" class="btn-quiet" id="jitter">Jitter</button>
+          <button type="button" class="btn-quiet" id="undo">Remove point</button>
+          <button type="button" class="btn-quiet" id="clear">Clear</button>
+          <button type="button" class="btn-quiet" id="reset">Reset</button>
+        </div>
+      </div>
+
+      <canvas id="canvas" width="960" height="600" tabindex="0" role="img"
+        aria-label="Vietoris–Rips complex canvas. Drag points to move them, click empty space to add a point. Use the epsilon slider below to change scale."></canvas>
+
+      <div class="controls">
+        <button type="button" class="btn-play" id="play" aria-pressed="false">
+          <svg id="play-icon" width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><path d="M1 1.5v11l10-5.5z" fill="currentColor"/></svg>
+          <span id="play-label">Play</span>
+        </button>
+        <button type="button" class="btn-step" id="step-down" aria-label="Decrease epsilon by 0.05">−</button>
+        <label class="eps-label" for="epsilon">ε</label>
+        <input type="range" id="epsilon" min="0" max="2.4" step="0.005" value="0.45"
+          aria-label="Epsilon, the Rips diameter">
+        <button type="button" class="btn-step" id="step-up" aria-label="Increase epsilon by 0.05">+</button>
+        <output id="epsilon-value" for="epsilon">0.450</output>
+        <label class="speed-label" for="speed">Speed
+          <select id="speed">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="stage-foot">
+        <div class="toggles" role="group" aria-label="Display options">
+          <button type="button" class="toggle active" id="toggle-balls" aria-pressed="true">ε-balls</button>
+          <button type="button" class="toggle active" id="toggle-triangles" aria-pressed="true">Triangles</button>
+          <button type="button" class="toggle active" id="toggle-grid" aria-pressed="true">Grid</button>
+        </div>
+        <p class="hint">Drag points to move them. Click empty space to add a point
+        (max 36). An edge appears when two points are within ε; a triangle when all
+        three pairs are.</p>
+        <p class="point-count" id="point-count" aria-live="polite"></p>
+      </div>
+    </div>
+
+    <div class="analysis">
+      <div class="panel">
+        <h3>Homology at ε</h3>
+        <div class="betti">
+          <div><span class="beta" id="beta0">–</span><span class="beta-label">β<sub>0</sub> components</span></div>
+          <div><span class="beta" id="beta1">–</span><span class="beta-label">β<sub>1</sub> loops</span></div>
+          <div><span class="beta" id="chi">–</span><span class="beta-label">χ = V − E + T</span></div>
+        </div>
+        <p class="readout" id="readout" aria-live="polite"></p>
+        <table class="stats-table">
+          <tbody>
+            <tr><th scope="row">Points</th><td id="stat-points">–</td></tr>
+            <tr><th scope="row">Vertices · edges · triangles</th><td id="stat-simplices">–</td></tr>
+            <tr><th scope="row">Longest-lived H<sub>1</sub> class</th><td id="stat-loop">–</td></tr>
+            <tr><th scope="row">Total H<sub>1</sub> persistence</th><td id="stat-total">–</td></tr>
+            <tr><th scope="row">Essential classes</th><td id="stat-essential">–</td></tr>
+          </tbody>
+        </table>
+        <div class="export-row">
+          <button type="button" class="btn-quiet" id="download">Download JSON</button>
+          <button type="button" class="btn-quiet" id="copy">Copy summary</button>
+          <button type="button" class="btn-quiet" id="save-experiment">Save experiment</button>
+          <span class="export-status" id="export-status" aria-live="polite"></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>Barcode</h3>
+        <p class="panel-sub">Each bar is one homology class, from birth to death.
+        The dashed line marks the current ε.</p>
+        <canvas id="barcode" width="640" height="360" role="img"
+          aria-label="Persistence barcode. Gray bars are components, blue bars are loops."></canvas>
+        <p class="legend"><span class="swatch h0"></span>H<sub>0</sub> components
+          <span class="swatch h1"></span>H<sub>1</sub> loops
+          <span class="legend-note">Arrow: essential, never dies</span></p>
+      </div>
+
+      <div class="panel">
+        <h3>Persistence diagram</h3>
+        <p class="panel-sub">Birth against death. Points far from the diagonal are
+        real features; points near it are noise.</p>
+        <canvas id="diagram" width="640" height="360" role="img"
+          aria-label="Persistence diagram plotting birth against death for each homology class."></canvas>
+        <p class="legend"><span class="dot h0"></span>H<sub>0</sub>
+          <span class="dot h1"></span>H<sub>1</sub>
+          <span class="legend-note">Diagonal: birth = death</span></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="mathematics">
+  <div class="wrap narrow">
+    <h2 class="section-title">The mathematics.</h2>
+    <p>A <strong>simplicial complex</strong> is a collection of simplices — vertices,
+    edges, triangles, tetrahedra — closed under taking faces. The
+    <strong>boundary operator</strong> <span class="math">∂<sub>k</sub></span> sends each
+    <span class="math">k</span>-simplex to the sum of its
+    <span class="math">(k−1)</span>-dimensional faces. Over GF(2) signs vanish and
+    <span class="math">∂</span> becomes a 0/1 matrix. The fundamental identity
+    <span class="math">∂ ∘ ∂ = 0</span> says boundaries have no boundary, and the
+    <span class="math">k</span>-th Betti number is</p>
+    <p class="formula">β<sub>k</sub> = dim ker ∂<sub>k</sub> − dim im ∂<sub>k+1</sub>
+      = n<sub>k</sub> − rank ∂<sub>k</sub> − rank ∂<sub>k+1</sub></p>
+    <p>counting <span class="math">k</span>-dimensional holes:
+    <span class="math">β<sub>0</sub></span> components,
+    <span class="math">β<sub>1</sub></span> loops,
+    <span class="math">β<sub>2</sub></span> voids. The Euler characteristic
+    <span class="math">χ = Σ (−1)<sup>k</sup> n<sub>k</sub> = Σ (−1)<sup>k</sup> β<sub>k</sub></span>
+    ties the combinatorics to the topology.</p>
+    <p><strong>Persistent homology</strong> adds a scale parameter. In the
+    Vietoris–Rips filtration a simplex enters at its diameter, the largest pairwise
+    distance. As <span class="math">ε</span> grows, homology classes are born and die;
+    the reduction algorithm pairs each creator simplex with its destroyer, giving a
+    persistence pair <span class="math">(birth, death)</span> per class. Diagrams are
+    compared with exact bottleneck and Wasserstein-1 distances, via bipartite matching
+    and the Hungarian algorithm with diagonal matching.</p>
+    <p class="fine">Implementation: GF(2) columns are Python-integer bitsets; the
+    reduction uses the Chen–Kerber clearing optimisation; Rips cliques grow from the
+    threshold graph so sparse filtrations stay cheap. Coefficients are GF(2) only —
+    torsion is invisible — and the demo caps clouds at 36 points in H<sub>0</sub>/H<sub>1</sub>
+    to stay interactive.</p>
+  </div>
+</section>
+
+<section class="section section-alt" id="results">
+  <div class="wrap narrow">
+    <h2 class="section-title">Results from actual runs.</h2>
+    <p class="section-sub">Every number below is printed by
+    <code>python examples/run_examples.py</code> — seeded and reproducible.</p>
+    <div class="table-scroll">
+      <table class="results-table">
+        <thead><tr><th scope="col">Input</th><th scope="col">What the engine finds</th></tr></thead>
+        <tbody>
+          <tr><td>Torus grid triangulation (4×4)</td><td>f-vector (16, 48, 32), χ = 0, Betti numbers <strong>[1, 2, 1]</strong></td></tr>
+          <tr><td>Circle, 20 points</td><td>One H<sub>1</sub> loop <strong>(0.313, 1.782)</strong>; every other H<sub>1</sub> class has zero persistence</td></tr>
+          <tr><td>Noisy circle, 40 points</td><td>Dominant loop <strong>(0.702, 1.644)</strong>; next H<sub>1</sub> bar persists only 0.014</td></tr>
+          <tr><td>Two clusters, 30 points</td><td>Clusters merge at ε = <strong>2.376</strong>, vs within-cluster scales ≤ 0.82</td></tr>
+          <tr><td>Figure eight, 40 points</td><td>Two equal loops <strong>(0.220, 0.751)</strong> — the two lobes</td></tr>
+          <tr><td>Sphere sample, 60 points</td><td>H<sub>2</sub> void born at <strong>1.124</strong>, still alive at threshold 1.2</td></tr>
+          <tr><td>Torus sample, 120 points</td><td>Two H<sub>1</sub> loops born <strong>0.904</strong> and <strong>1.066</strong>; H<sub>2</sub> void <strong>(1.417, 1.579)</strong></td></tr>
+          <tr><td>Circle vs two clusters</td><td>Bottleneck <strong>0.735</strong>, Wasserstein-1 <strong>0.743</strong></td></tr>
+          <tr><td>Circle + noise σ = 0.03</td><td>Bottleneck distance <strong>0.097</strong> — stability, measured</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="code-block">
+      <div class="code-head">
+        <span>Quick start</span>
+        <button type="button" class="btn-quiet btn-small" id="copy-code">Copy</button>
+      </div>
+      <pre id="quickstart">git clone https://github.com/amlakbekaluachule/homologylab.git
+cd homologylab
+pip install -r requirements.txt
+python examples/run_examples.py   # reproduce every number above
+python -m pytest                  # full test suite</pre>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="help">
+  <div class="wrap narrow">
+    <h2 class="section-title">Help &amp; documentation.</h2>
+    <div class="help-list">
+      <details><summary>How do I read the barcode?</summary>
+        <p>Each bar is a homology class alive between its birth and death scales. Long blue bars are real loops; short bars are noise. The dashed line is your current ε — classes crossing it are alive right now, and their count matches β₀ and β₁.</p></details>
+      <details><summary>What do β₀, β₁ and χ mean?</summary>
+        <p>β₀ is the number of connected components, β₁ the number of independent loops, and χ = V − E + T is the Euler characteristic. For a single loop, β = [1, 1] and χ = 0.</p></details>
+      <details><summary>How do accounts and saved experiments work?</summary>
+        <p>This is a local demo account system: your account, session and saved experiments live only in this browser's local storage. Nothing is sent to a server. Save an experiment from the playground, then load or delete it any time from your profile.</p></details>
+      <details><summary>Keyboard shortcuts</summary>
+        <p>Focus the canvas, then use arrow keys to change ε and Delete/Backspace to remove the last point. All controls are reachable by Tab.</p></details>
+      <details><summary>Where is the real engine?</summary>
+        <p>The Python package — simplicial complexes, GF(2) boundary matrices, persistence reduction, exact diagram distances — is on <a href="https://github.com/amlakbekaluachule/homologylab">GitHub</a>, with 46 tests and reproducible examples.</p></details>
+    </div>
+  </div>
+</section>
+
+</div>
+
+
+<div id="view-auth" hidden>
+  <section class="auth-wrap">
+    <div class="auth-card">
+      <p class="eyebrow" id="auth-eyebrow">HomologyLab account</p>
+      <h1 class="auth-title" id="auth-title">Sign in</h1>
+      <p class="auth-sub" id="auth-sub">Save experiments, keep your point clouds, and pick up where you left off. Demo accounts live only in this browser.</p>
+
+      <form id="auth-form" novalidate>
+        <div class="field" id="field-name" hidden>
+          <label for="auth-name">Full name</label>
+          <input id="auth-name" type="text" autocomplete="name" placeholder="Ada Lovelace">
+          <p class="field-error" id="err-name" role="alert"></p>
+        </div>
+        <div class="field">
+          <label for="auth-email">Email</label>
+          <input id="auth-email" type="email" autocomplete="email" placeholder="you@example.com">
+          <p class="field-error" id="err-email" role="alert"></p>
+        </div>
+        <div class="field" id="field-password">
+          <label for="auth-password">Password</label>
+          <div class="password-row">
+            <input id="auth-password" type="password" autocomplete="current-password" placeholder="At least 8 characters">
+            <button type="button" class="btn-quiet btn-small" id="toggle-password" aria-pressed="false">Show</button>
+          </div>
+          <p class="field-error" id="err-password" role="alert"></p>
+        </div>
+        <div class="field" id="field-code" hidden>
+          <label for="auth-code">Reset code</label>
+          <input id="auth-code" type="text" inputmode="numeric" placeholder="6-digit code">
+          <p class="field-hint" id="code-hint"></p>
+          <p class="field-error" id="err-code" role="alert"></p>
+        </div>
+        <div class="field" id="field-new-password" hidden>
+          <label for="auth-new-password">New password</label>
+          <div class="password-row">
+            <input id="auth-new-password" type="password" autocomplete="new-password" placeholder="At least 8 characters">
+            <button type="button" class="btn-quiet btn-small" id="toggle-new-password" aria-pressed="false">Show</button>
+          </div>
+          <p class="field-error" id="err-new-password" role="alert"></p>
+        </div>
+        <div class="auth-row" id="auth-options">
+          <label class="check"><input type="checkbox" id="remember" checked> Remember me</label>
+          <button type="button" class="link-btn" id="forgot-link">Forgot password?</button>
+        </div>
+        <p class="form-error" id="auth-error" role="alert"></p>
+        <button type="submit" class="btn-primary btn-block" id="auth-submit">Sign in</button>
+      </form>
+
+      <p class="auth-switch" id="auth-switch"></p>
+      <button type="button" class="link-btn" id="auth-back">← Back to the playground</button>
+    </div>
+  </section>
+</div>
+
+<div id="view-profile" hidden>
+  <section class="section profile-section">
+    <div class="wrap">
+      <div class="profile-head">
+        <span class="avatar avatar-large" id="profile-avatar"><span id="profile-initials">?</span></span>
+        <div>
+          <h1 class="profile-name" id="profile-name"></h1>
+          <p class="profile-email" id="profile-email"></p>
+          <p class="profile-meta" id="profile-meta"></p>
+        </div>
+        <div class="profile-head-actions">
+          <button type="button" class="btn-quiet" id="profile-playground">Open playground</button>
+          <button type="button" class="btn-quiet" id="profile-signout">Sign out</button>
+        </div>
+      </div>
+
+      <div class="profile-grid">
+        <div class="panel" id="profile-experiments">
+          <h3>Saved experiments</h3>
+          <p class="panel-sub">Point clouds with their ε, Betti numbers and persistence summary. Load one to restore it in the playground.</p>
+          <div id="experiment-list"></div>
+          <p class="empty-note" id="experiments-empty">No saved experiments yet. Build a point cloud in the playground and choose “Save experiment”.</p>
+        </div>
+
+        <div class="panel">
+          <h3>Profile</h3>
+          <form id="profile-form" novalidate>
+            <div class="field"><label for="edit-name">Full name</label>
+              <input id="edit-name" type="text" autocomplete="name">
+              <p class="field-error" id="err-edit-name" role="alert"></p></div>
+            <div class="field"><label for="edit-email">Email</label>
+              <input id="edit-email" type="email" autocomplete="email">
+              <p class="field-error" id="err-edit-email" role="alert"></p></div>
+            <div class="field"><label>Avatar colour</label>
+              <div class="swatches" id="avatar-swatches" role="radiogroup" aria-label="Avatar colour"></div></div>
+            <button type="submit" class="btn-primary">Save changes</button>
+          </form>
+        </div>
+
+        <div class="panel" id="profile-settings">
+          <h3>Settings</h3>
+          <div class="field"><label for="pref-preset">Default preset</label>
+            <select id="pref-preset">
+              <option value="circle">Circle</option><option value="noisy">Noisy circle</option>
+              <option value="eight">Figure eight</option><option value="clusters">Two clusters</option>
+              <option value="moons">Two moons</option><option value="random">Random</option>
+            </select></div>
+          <label class="check block"><input type="checkbox" id="pref-balls"> Show ε-balls by default</label>
+          <label class="check block"><input type="checkbox" id="pref-triangles"> Show triangles by default</label>
+          <label class="check block"><input type="checkbox" id="pref-grid"> Show grid by default</label>
+          <button type="button" class="btn-primary" id="save-prefs">Save preferences</button>
+
+          <h3 class="settings-sub">Change password</h3>
+          <form id="password-form" novalidate>
+            <div class="field"><label for="current-password">Current password</label>
+              <input id="current-password" type="password" autocomplete="current-password">
+              <p class="field-error" id="err-current-password" role="alert"></p></div>
+            <div class="field"><label for="next-password">New password</label>
+              <input id="next-password" type="password" autocomplete="new-password" placeholder="At least 8 characters">
+              <p class="field-error" id="err-next-password" role="alert"></p></div>
+            <button type="submit" class="btn-quiet">Update password</button>
+          </form>
+
+          <h3 class="settings-sub danger-title">Danger zone</h3>
+          <p class="panel-sub">Deleting your account removes it and all saved experiments from this browser. This cannot be undone.</p>
+          <button type="button" class="btn-danger" id="delete-account">Delete account</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
 <footer>
-  HomologyLab · simplicial complexes &amp; persistent homology over GF(2) ·
-  <a href="https://github.com/amlakbekaluachule/homologylab">github.com/amlakbekaluachule/homologylab</a>
+  <div class="wrap footer-inner">
+    <p>HomologyLab — simplicial complexes &amp; persistent homology over GF(2),
+    built by <a href="https://github.com/amlakbekaluachule">Amlakbekalu Achule</a>,
+    Columbia University, New York.</p>
+    <nav class="footer-links" aria-label="Footer">
+      <a href="#overview">Overview</a><a href="#playground">Playground</a>
+      <a href="#mathematics">Mathematics</a><a href="#results">Results</a>
+      <a href="#help">Help</a>
+      <a href="https://github.com/amlakbekaluachule/homologylab">GitHub</a>
+    </nav>
+  </div>
 </footer>
 
 <script src="app.js"></script>
