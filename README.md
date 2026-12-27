@@ -22,9 +22,15 @@ persistent homology via the standard matrix-reduction algorithm — plus exact b
 and Wasserstein-1 distances between persistence diagrams. No topology library underneath;
 the only dependency is NumPy.
 
-The [interactive demo](https://amlakbekaluachule.github.io/homologylab/) runs the same
-algorithms in JavaScript: drag points around, grow the Rips complex with the ε slider, and
-watch β₀/β₁, the barcode, and the persistence diagram update live.
+The [interactive demo](https://amlakbekaluachule.github.io/homologylab/) runs a
+JavaScript port of the Rips engine (not the Python code itself, and not the
+cubical/alpha/Mapper modules below): drag points around, grow the Rips complex with
+the ε slider, and watch β₀/β₁, the barcode, and the persistence diagram update live.
+
+Beyond Rips, the library implements four more pieces of the TDA toolkit from
+scratch: **cubical persistence** for 2D/3D image data, the **alpha complex**
+(Delaunay-based, 2D), **persistence statistics** (landscapes, images, silhouette,
+general p-Wasserstein distances), and the **Mapper algorithm**.
 
 ## Quick start
 
@@ -77,6 +83,67 @@ graph so sparse filtrations stay cheap. `max_dim` is the highest homology dimens
 interest — simplices up to dimension `max_dim + 1` are built, because a k-class is killed
 by a (k+1)-simplex.
 
+## Beyond Rips: cubical, alpha, statistics, Mapper
+
+**Cubical persistence** (`homologylab.cubical`) treats an image as a grid of
+elementary cubes — vertices, edges, squares, cubes — filtered by the lower-star
+rule (a cell enters at the maximum of its vertices' values). The same GF(2)
+reduction, with the clearing optimisation, produces persistence pairs for 2D
+and 3D data: a binary ring has Betti numbers [1, 1], a solid 3D ball [1, 0, 0],
+a two-voxel-thick spherical shell [1, 0, 1] — all asserted in the tests. (One
+honest subtlety, documented in the module: a one-voxel-thin sampled sphere
+surface does *not* enclose a void in the vertex model, because the surface
+steps diagonally across unit squares; the shell builder uses a two-voxel
+shell, which does.)
+
+**Alpha complex** (`homologylab.alpha`) builds the 2D Delaunay triangulation
+from scratch (Bowyer–Watson; brute-force empty-circumcircle enumeration as a
+documented fallback for near-degenerate insertions) and filters Delaunay
+simplices by their alpha values: Gabriel edges at half length, acute triangles
+at their circumradius, obtuse triangles at half their longest edge. By the
+nerve lemma the alpha complex has the homotopy type of the union of balls of
+the same radius, so its persistence is the geometry's, at a fraction of the
+Rips simplex count. On points on a circle it finds the loop born at half the
+chord length and dying at exactly the circumradius 1.0.
+
+**Persistence statistics** (`homologylab.statistics`) turns diagrams into
+functional summaries: Bubenik **landscapes** (with exact tent evaluation, not
+just grid sampling), the **silhouette**, **persistence images** in
+birth–persistence coordinates (Adams et al.), **Betti curves**, and the general
+**p-Wasserstein distance** with Lq ground metric, computed exactly with the
+Hungarian algorithm on the diagonal-augmented cost matrix. Hand-computed
+values (a single interval's landscape norm is √(2/3); the (0,2)-vs-(0,4)
+Wasserstein distances) are asserted in the tests.
+
+**Mapper** (`homologylab.mapper`) implements the Mapper algorithm: filter
+functions (height, PCA projection, eccentricity, k-NN density, radial), an
+overlapping interval cover of the filter range, single-linkage clustering
+(union-find, from scratch) inside each preimage, and the nerve graph of the
+resulting clusters. On a circle with the height filter it recovers a graph
+with cycle rank exactly 1 — the loop — and on a figure eight, cycle rank 2.
+
+## Benchmark: Rips persistence vs cloud size
+
+`python benchmarks/benchmark_rips.py` (median of 3 runs after a warm-up,
+`time.perf_counter`, full pipeline — filtration construction plus GF(2)
+reduction — on noisy-circle samples, measured on a shared 1.5-vCPU VM, so
+treat the times as indicative, not as a spec):
+
+| n points | simplices (max_dim=1) | time | simplices (max_dim=2) | time |
+|---:|---:|---:|---:|---:|
+| 10 | 175 | 0.001s | 385 | 0.004s |
+| 15 | 575 | 0.005s | 1,940 | 0.048s |
+| 20 | 1,350 | 0.024s | 6,195 | 0.105s |
+| 25 | 2,625 | 0.025s | 15,275 | 0.465s |
+| 30 | 4,525 | 0.108s | 31,930 | 0.791s |
+| 40 | 10,700 | 0.195s | 102,090 | 3.535s |
+| 50 | 20,875 | 0.689s | 251,175 | 13.457s |
+
+The simplex count grows as O(n^(d+2)) for a dense filtration, and the table
+shows the consequence honestly: max_dim=2 is comfortable to ~30 points and
+painful by 50. Thresholded filtrations and the alpha complex exist precisely
+to push past this.
+
 ## Results from actual runs
 
 Every number below is printed by `python examples/run_examples.py` (seeded, reproducible).
@@ -103,11 +170,22 @@ homologylab/
   filtration.py   Filtration, persistence by matrix reduction (clearing),
                   Vietoris–Rips construction
   diagram.py      Diagram statistics; exact bottleneck & Wasserstein-1
+  cubical.py      Cubical complexes and lower-star persistence for
+                  2D/3D images, synthetic image builders
+  alpha.py        Delaunay triangulation (Bowyer–Watson) and the
+                  alpha complex filtration in 2D
+  statistics.py   Landscapes, silhouette, persistence images, Betti
+                  curves, general p-Wasserstein distances
+  mapper.py       Mapper: filter functions, interval covers,
+                  single-linkage clustering, nerve graphs
   pointclouds.py  Seeded examples: circle, clusters, figure eight,
-                  sphere, torus
+                  two circles, annulus, sphere, torus
 tests/            pytest suite (see below)
 examples/         run_examples.py — reproduces the results table
-docs/             Interactive demo (GitHub Pages, zero build step)
+benchmarks/       benchmark_rips.py — the scaling table above
+docs/             Interactive demo (GitHub Pages, zero build step);
+                  a JS port of the Rips engine only, not of the
+                  cubical/alpha/statistics/Mapper modules
 ```
 
 ## Testing
@@ -127,7 +205,23 @@ The suite checks, among other things:
 - **geometry**: Rips on a circle / figure eight / clusters / sphere / torus recovers the
   expected long-lived classes at the expected scales;
 - **diagram distances**: hand-computed bottleneck/Wasserstein values, diagonal matching,
-  essential-class mismatch = ∞, and a measured stability bound under noise.
+  essential-class mismatch = ∞, and a measured stability bound under noise;
+- **cubical**: cell counts computed by hand, ∂∘∂ = 0 on every cell, disk [1, 0] /
+  ring [1, 1] / 3D ball [1, 0, 0] / 3D shell [1, 0, 1], a grayscale ring whose
+  H₁ pair is born and dies at exactly the constructed values;
+- **alpha**: empty-circumcircle property, Euler triangle count 2n − 2 − h and
+  hull-area tiling of the Delaunay triangulation, alpha-vs-Rips H₀ merge scales
+  (equal up to the radius/diameter factor of 2), the circle loop dying at the
+  circumradius;
+- **statistics**: hand-computed landscape/silhouette values, persistence-image
+  mass conservation, Wasserstein self-distance 0, symmetry, agreement with
+  Wasserstein-1 at (p=1, q=∞), and the p→∞ bottleneck limit on a tiny example;
+- **Mapper**: circle → cycle rank 1, figure eight → cycle rank 2, line/arc →
+  cycle rank 0, two clusters → two components, cover-overlap arithmetic;
+- **extended validation**: torus / sphere / two disjoint circles / figure
+  eight / noisy annulus persistence structure, plus measured bottleneck
+  stability under bounded point perturbations (≤ 2·√2·δ, as the theorem
+  predicts).
 
 The demo's JavaScript engine is headless-checked against the same invariants
 (Betti numbers vs alive pairs on every preset, circle/figure-eight loop detection).
@@ -141,6 +235,12 @@ The demo's JavaScript engine is headless-checked against the same invariants
   teaching/research engine, not a Ripser replacement.
 - **Diagram distances are exact but cubic** in the number of diagram points (Hungarian
   algorithm); fine for the diagram sizes here, not for 10⁵-point diagrams.
+- **Alpha complex is 2D only**, with floating-point predicates (tolerances, no exact
+  arithmetic); cocircular degeneracies are handled by counting on-circle points as
+  *on*, not inside, and duplicate points are rejected with an error.
+- **Mapper output is parameter-dependent** — filter, cover resolution/overlap, and
+  clustering scale all change the graph; the tests fix one parameter set per dataset
+  and say so. The eps=None default is a documented heuristic, not a principle.
 - **Essential classes** in thresholded filtrations mean "alive at the threshold", not
   "alive forever" — deaths beyond the threshold are not observed.
 - The demo caps point clouds at 36 points and computes H₀/H₁ only, to stay interactive.
