@@ -11,6 +11,12 @@ Quick start
 """
 
 from . import pointclouds
+from .alpha import (
+    alpha_complex_at,
+    alpha_filtration,
+    alpha_persistence,
+    delaunay_triangulation,
+)
 from .complex import (
     SimplicialComplex,
     cycle_graph,
@@ -37,32 +43,82 @@ from .filtration import (
     persistence_pairs,
     rips_filtration,
 )
+from .cubical import (
+    CubicalFiltration,
+    betti_at,
+    cubical_filtration_values,
+    cubical_persistence,
+)
 from .gf2 import matrix_rank_gf2, rank_gf2
+from .mapper import (
+    MapperGraph,
+    density_filter,
+    eccentricity_filter,
+    height_filter,
+    interval_cover,
+    mapper_graph,
+    pca_filter,
+    radial_filter,
+)
+from .statistics import (
+    betti_curve,
+    evaluate_landscapes,
+    landscape,
+    landscape_distance,
+    landscape_norm,
+    persistence_image,
+    silhouette,
+    wasserstein,
+)
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 __all__ = [
+    "CubicalFiltration",
     "Filtration",
+    "MapperGraph",
     "PersistencePair",
     "SimplicialComplex",
+    "alpha_complex_at",
+    "alpha_filtration",
+    "alpha_persistence",
+    "betti_at",
+    "betti_curve",
     "bottleneck",
+    "cubical_filtration_values",
+    "cubical_persistence",
     "cycle_graph",
+    "delaunay_triangulation",
+    "density_filter",
     "diagram_points",
     "disjoint_union",
+    "eccentricity_filter",
+    "evaluate_landscapes",
     "filled_triangle",
+    "height_filter",
     "hollow_triangle",
+    "interval_cover",
+    "landscape",
+    "landscape_distance",
+    "landscape_norm",
     "longest_lived",
+    "mapper_graph",
     "matrix_rank_gf2",
     "octahedron_boundary",
     "pairwise_distances",
+    "pca_filter",
     "persistence_entropy",
+    "persistence_image",
     "persistence_pairs",
     "pointclouds",
+    "radial_filter",
     "rank_gf2",
     "rips_filtration",
+    "silhouette",
     "solid_tetrahedron",
     "tetrahedron_boundary",
     "torus_grid",
     "total_persistence",
+    "wasserstein",
     "wasserstein1",
 ]

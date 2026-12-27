@@ -35,6 +35,44 @@ def figure_eight(n: int = 40) -> np.ndarray:
     return np.column_stack([np.sin(t), np.sin(t) * np.cos(t)])
 
 
+def two_circles(n_per: int = 24, radius: float = 1.0, separation: float = 3.5) -> np.ndarray:
+    """Two disjoint circles side by side: beta_0 = 2, beta_1 = 2.
+
+    The circles are centred at (0, 0) and (separation, 0); with the
+    default separation 3.5 and radius 1 their Rips filtrations develop
+    both loops long before the two components merge.
+    """
+    angles = np.linspace(0, 2 * np.pi, n_per, endpoint=False)
+    ring = radius * np.column_stack([np.cos(angles), np.sin(angles)])
+    return np.vstack([ring, ring + np.array([separation, 0.0])])
+
+
+def annulus(n: int = 90, inner: float = 0.7, outer: float = 1.3,
+            seed: int = 13) -> np.ndarray:
+    """Uniform points in a flat annulus: one H1 loop, no H2 void.
+
+    Radii are sampled with density proportional to r (area-uniform),
+    angles uniformly.  The hole in the middle has radius ``inner``, so
+    the loop is born once neighbouring points link up and dies only when
+    the scale reaches across the hole.
+    """
+    if not 0 < inner < outer:
+        raise ValueError("need 0 < inner < outer")
+    rng = np.random.default_rng(seed)
+    u = rng.uniform(0, 1, n)
+    radii = np.sqrt(inner**2 + u * (outer**2 - inner**2))
+    angles = rng.uniform(0, 2 * np.pi, n)
+    return np.column_stack([radii * np.cos(angles), radii * np.sin(angles)])
+
+
+def noisy_annulus(n: int = 90, inner: float = 0.7, outer: float = 1.3,
+                  noise: float = 0.03, seed: int = 17) -> np.ndarray:
+    """An annulus sample with Gaussian noise added to every point."""
+    rng = np.random.default_rng(seed)
+    points = annulus(n, inner=inner, outer=outer, seed=seed)
+    return points + rng.normal(0, noise, points.shape)
+
+
 def sphere(n: int = 60, radius: float = 1.0, seed: int = 11) -> np.ndarray:
     """Uniform points on a 2-sphere: one H2 void (needs max_dim >= 2)."""
     rng = np.random.default_rng(seed)
