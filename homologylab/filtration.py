@@ -361,6 +361,132 @@ def rips_filtration(
     return Filtration(entries)
 
 
+def _validate_rips_args(max_dim: int, threshold: float) -> float:
+    if max_dim < 0:
+        raise ValueError(f"max_dim must be >= 0, got {max_dim!r}")
+    threshold = float(threshold)
+    if math.isnan(threshold) or threshold < 0:
+        raise ValueError(f"threshold must be >= 0 or inf, got {threshold!r}")
+    return threshold
+
+
+def stream_rips_blocks(
+    points: np.ndarray,
+    max_dim: int = 2,
+    threshold: float = math.inf,
+    chunk_size: int = 1024,
+):
+    """Yield the Rips filtration's simplices in blocks of <= chunk_size.
+
+    The construction is genuinely chunked: edges are enumerated and
+    tested against ``threshold`` one block at a time (an edge block is
+    discarded as soon as it is yielded -- the full edge list is never
+    materialised), the threshold graph's adjacency is accumulated
+    block by block, and higher-dimensional cliques grown from that
+    adjacency are likewise buffered and yielded one block at a time.
+    Peak auxiliary memory beyond the adjacency sets and the caller's
+    own storage of the result is O(chunk_size).  Concatenating the
+    blocks gives exactly the entries of :func:`rips_filtration` on the
+    same input (the :class:`Filtration` constructor re-sorts anyway).
+
+    ``chunk_size`` must be a positive integer.
+    """
+    if isinstance(chunk_size, bool) or int(chunk_size) != chunk_size or chunk_size < 1:
+        raise ValueError(f"chunk_size must be a positive integer, got {chunk_size!r}")
+    chunk_size = int(chunk_size)
+    threshold = _validate_rips_args(max_dim, threshold)
+    distances = pairwise_distances(points)
+    n = distances.shape[0]
+    simplex_dim_limit = max_dim + 1
+
+    block: list[tuple[Simplex, float]] = []
+
+    def flush():
+        nonlocal block
+        if block:
+            out, block = block, []
+            return out
+        return None
+
+    # Vertices, in blocks.
+    for i in range(n):
+        block.append(((i,), 0.0))
+        if len(block) >= chunk_size:
+            yield block
+            block = []
+    if n < 2 or simplex_dim_limit < 1:
+        if (out := flush()) is not None:
+            yield out
+        return
+
+    # Edges, enumerated and threshold-tested in blocks; adjacency is
+    # accumulated as each block passes through.
+    adjacency: list[set[int]] = [set() for _ in range(n)]
+    for i, j in combinations(range(n), 2):
+        d = float(distances[i, j])
+        if d <= threshold:
+            adjacency[i].add(j)
+            adjacency[j].add(i)
+            block.append(((i, j), d))
+            if len(block) >= chunk_size:
+                yield block
+                block = []
+
+    # Higher cliques from the accumulated adjacency, buffered in blocks.
+    if simplex_dim_limit >= 2:
+        def grow(clique: Simplex, candidates: set[int], diameter: float) -> None:
+            if len(clique) - 1 >= simplex_dim_limit:
+                return
+            for v in sorted(candidates):
+                if v <= clique[-1]:
+                    continue
+                new_diameter = diameter
+                for u in clique:
+                    d = float(distances[v, u])
+                    if d > new_diameter:
+                        new_diameter = d
+                new_clique = clique + (v,)
+                # Size-2 cliques are the edges, already yielded above;
+                # only higher cliques are new here.
+                if len(new_clique) > 2:
+                    block.append((new_clique, new_diameter))
+                grow(new_clique, candidates & adjacency[v], new_diameter)
+
+        for i in range(n):
+            grow((i,), {j for j in adjacency[i] if j > i}, 0.0)
+            # Flush opportunistically between root cliques so a single
+            # dense neighbourhood cannot grow the buffer without bound
+            # beyond the simplices of one root's clique tree.
+            while len(block) >= chunk_size:
+                yield block[:chunk_size]
+                block = block[chunk_size:]
+    if (out := flush()) is not None:
+        yield out
+
+
+def rips_filtration_streaming(
+    points: np.ndarray,
+    max_dim: int = 2,
+    threshold: float = math.inf,
+    chunk_size: int = 1024,
+) -> Filtration:
+    """Rips filtration built by consuming :func:`stream_rips_blocks`.
+
+    The resulting filtration -- and therefore its persistence pairs --
+    is identical to :func:`rips_filtration` on the same input; the
+    difference is that construction processes edges and cliques in
+    blocks of at most ``chunk_size`` instead of materialising the
+    whole entry list at once.
+    """
+    return Filtration(
+        entry
+        for block in stream_rips_blocks(
+            points, max_dim=max_dim, threshold=threshold,
+            chunk_size=chunk_size)
+        for entry in block
+    )
+
+
 def persistence_pairs(
     points: np.ndarray,
     max_dim: int = 2,

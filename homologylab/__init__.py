@@ -43,6 +43,8 @@ from .filtration import (
     persistence_pairs,
     representative_cycle,
     rips_filtration,
+    rips_filtration_streaming,
+    stream_rips_blocks,
 )
 from .cubical import (
     CubicalFiltration,
@@ -122,6 +124,8 @@ __all__ = [
     "rank_gf2",
     "representative_cycle",
     "rips_filtration",
+    "rips_filtration_streaming",
+    "stream_rips_blocks",
     "silhouette",
     "solid_tetrahedron",
     "tetrahedron_boundary",
