@@ -168,6 +168,112 @@ class Filtration:
         return pairs
 
 
+    def persistence_with_representatives(
+        self,
+    ) -> list[tuple[PersistencePair, tuple[Simplex, ...]]]:
+        """Persistence pairs together with a representative cycle each.
+
+        Runs the standard reduction again, this time tracking for every
+        column ``j`` both its reduced boundary column ``R_j`` and the
+        transformation column ``V_j`` (the chain of same-dimension
+        simplices whose boundary is ``R_j``; all arithmetic over GF(2)).
+
+        The representative cycle of a pair is then:
+
+        * finite pair of dimension ``k >= 1``: the support of
+          ``R_destroyer``.  This is a genuine ``k``-cycle -- it is the
+          boundary of the chain ``V_destroyer``, so its own boundary
+          vanishes by d o d = 0 -- and it contains the creator simplex
+          (the low pivot of ``R_destroyer``), so it represents the class
+          born at the creator, and it is killed exactly by the destroyer.
+        * essential pair of dimension ``k >= 1``: the support of
+          ``V_creator``.  The creator's column reduces to zero, i.e.
+          ``R_creator = d(V_creator) = 0``, so ``V_creator`` is itself a
+          cycle; it contains the creator and is never a boundary in the
+          filtration (otherwise the class would not be essential).
+        * dimension 0: the creator vertex itself, representing its
+          connected component.
+
+        Cycles are returned as tuples of simplices in filtration order.
+        This recomputation is more expensive than :meth:`persistence`
+        (it tracks the transformation matrix and does not use the
+        clearing optimisation), so call it only when cycles are needed.
+        """
+        index = {s: i for i, s in enumerate(self.simplices)}
+        pivot_r: dict[int, int] = {}  # low row -> reduced column bitset
+        pivot_v: dict[int, int] = {}  # low row -> transformation bitset
+        paired_creator: dict[int, int] = {}
+        creator_v: dict[int, int] = {}
+        creators: list[int] = []
+
+        for j, (simplex, _value) in enumerate(self._entries):
+            column = 0
+            for face in boundary_faces(simplex):
+                column |= 1 << index[face]
+            v = 1 << j
+            while column:
+                low = column.bit_length() - 1
+                if low in pivot_r:
+                    column ^= pivot_r[low]
+                    v ^= pivot_v[low]
+                else:
+                    pivot_r[low] = column
+                    pivot_v[low] = v
+                    paired_creator[low] = j
+                    break
+            else:
+                creators.append(j)
+                creator_v[j] = v
+
+        def bits_to_simplices(bits: int) -> tuple[Simplex, ...]:
+            out = []
+            while bits:
+                low_bit = bits & -bits
+                out.append(self._entries[low_bit.bit_length() - 1][0])
+                bits ^= low_bit
+            return tuple(out)
+
+        results: list[tuple[PersistencePair, tuple[Simplex, ...]]] = []
+        for j in creators:
+            creator, birth = self._entries[j]
+            dim = len(creator) - 1
+            destroyer_index = paired_creator.get(j)
+            if dim == 0:
+                cycle: tuple[Simplex, ...] = (creator,)
+            elif destroyer_index is None:
+                cycle = bits_to_simplices(creator_v[j])
+            else:
+                cycle = bits_to_simplices(pivot_r[j])
+            if destroyer_index is None:
+                pair = PersistencePair(dim, birth, math.inf, creator, None)
+            else:
+                destroyer, death = self._entries[destroyer_index]
+                pair = PersistencePair(dim, birth, death, creator, destroyer)
+            results.append((pair, cycle))
+        results.sort(key=lambda pc: (pc[0].dim, pc[0].birth, pc[0].death))
+        return results
+
+
+def representative_cycle(
+    filtration: Filtration, pair: PersistencePair
+) -> tuple[Simplex, ...]:
+    """A representative cycle for ``pair`` of ``filtration``.
+
+    See :meth:`Filtration.persistence_with_representatives` for the
+    construction.  Raises ``ValueError`` if ``pair`` is not one of the
+    filtration's persistence pairs (matched on dimension, creator and
+    destroyer).
+    """
+    for candidate, cycle in filtration.persistence_with_representatives():
+        if (
+            candidate.dim == pair.dim
+            and candidate.creator == pair.creator
+            and candidate.destroyer == pair.destroyer
+        ):
+            return cycle
+    raise ValueError("pair is not a persistence pair of this filtration")
+
+
 # ---------------------------------------------------------------------------
 # Vietoris-Rips filtrations from point clouds
 # ---------------------------------------------------------------------------

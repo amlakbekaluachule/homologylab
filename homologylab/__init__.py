@@ -41,6 +41,7 @@ from .filtration import (
     PersistencePair,
     pairwise_distances,
     persistence_pairs,
+    representative_cycle,
     rips_filtration,
 )
 from .cubical import (
@@ -113,6 +114,7 @@ __all__ = [
     "pointclouds",
     "radial_filter",
     "rank_gf2",
+    "representative_cycle",
     "rips_filtration",
     "silhouette",
     "solid_tetrahedron",
