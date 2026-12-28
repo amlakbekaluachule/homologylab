@@ -63,14 +63,20 @@ __all__ = [
     "betti_curve",
     "evaluate_landscapes",
     "evaluate_silhouette",
+    "gram_matrix",
+    "gram_matrix_from_points",
     "landscape",
     "landscape_distance",
     "landscape_distance_from_points",
     "landscape_from_points",
+    "landscape_kernel",
+    "landscape_kernel_from_points",
     "landscape_norm",
     "landscape_norm_from_points",
     "persistence_image",
     "persistence_image_from_points",
+    "persistence_image_kernel",
+    "persistence_image_kernel_from_points",
     "pixel_centers",
     "silhouette",
     "silhouette_from_points",
@@ -438,6 +444,172 @@ def landscape_distance(
     return landscape_distance_from_points(points_a, points_b, k_max=k_max,
                                           resolution=resolution,
                                           x_range=x_range)
+
+
+# ---------------------------------------------------------------------------
+# Diagram kernels (positive-definite, by construction)
+# ---------------------------------------------------------------------------
+
+def landscape_kernel_from_points(
+    points_a: Sequence[Point],
+    points_b: Sequence[Point],
+    k_max: int = 5,
+    resolution: int = 1001,
+    x_range: tuple[float, float] | None = None,
+) -> float:
+    """Landscape L2 kernel: ``k(A, B) = sum_k int lambda^A_k lambda^B_k``.
+
+    This is a genuine positive-definite kernel: it is the L2 inner
+    product of the two diagrams' landscape functions, i.e. an inner
+    product under the feature map ``A -> lambda_A`` into L2, and inner
+    products are always positive-definite kernels.  In particular
+    ``k(A, A) = ||lambda_A||_2^2`` (see :func:`landscape_norm`) and
+    Cauchy-Schwarz bounds ``k(A, B)``.  The integral is the trapezoid
+    rule on a common grid spanning both diagrams (same numerical
+    scope as :func:`landscape_norm_from_points`).
+    """
+    cleaned_a = _validate_points(points_a)
+    cleaned_b = _validate_points(points_b)
+    k = _validate_k_max(k_max)
+    res = _validate_resolution(resolution)
+    rng = _validate_range(x_range, "x_range")
+    xs, values_a, values_b = _landscape_on_common_grid(
+        cleaned_a, cleaned_b, k, res, rng)
+    assert values_b is not None
+    return float(np.sum(_trapezoid(values_a * values_b, xs, axis=1)))
+
+
+def landscape_kernel(
+    pairs_a: Sequence[PersistencePair],
+    pairs_b: Sequence[PersistencePair],
+    dim: int,
+    k_max: int = 5,
+    resolution: int = 1001,
+    x_range: tuple[float, float] | None = None,
+) -> float:
+    """Landscape L2 kernel between two diagrams in one dimension.
+
+    Essential classes are excluded.  See
+    :func:`landscape_kernel_from_points`.
+    """
+    return landscape_kernel_from_points(
+        diagram_points(pairs_a, dim), diagram_points(pairs_b, dim),
+        k_max=k_max, resolution=resolution, x_range=x_range)
+
+
+def _shared_image(
+    points: Sequence[Point],
+    combined: Sequence[Point],
+    resolution: tuple[int, int],
+    spread: float | None,
+    weight: str,
+) -> np.ndarray:
+    """Persistence image of ``points`` on the ranges/spread resolved
+    from ``combined`` (the union of the diagrams being compared), so
+    images that are compared live on identical pixels."""
+    resolved_x, resolved_y = _image_ranges(combined, None, None)
+    if spread is None:
+        sigma = 0.1 * max(resolved_x[1] - resolved_x[0],
+                          resolved_y[1] - resolved_y[0])
+    else:
+        sigma = float(spread)
+    return persistence_image_from_points(
+        points, resolution=resolution, spread=sigma, weight=weight,
+        x_range=resolved_x, y_range=resolved_y)
+
+
+def persistence_image_kernel_from_points(
+    points_a: Sequence[Point],
+    points_b: Sequence[Point],
+    sigma: float = 1.0,
+    resolution: tuple[int, int] = (20, 20),
+    spread: float | None = None,
+    weight: str = "arctan",
+) -> float:
+    """Persistence-image Gaussian kernel.
+
+        k(A, B) = exp(-||PI(A) - PI(B)||_F^2 / (2 sigma^2)),
+
+    where both persistence images are computed on a *shared* pixel
+    grid and with a shared smoothing ``spread`` (resolved from the
+    union of the two diagrams), so the Frobenius difference is
+    meaningful.  This is a genuine positive-definite kernel: it is
+    the Gaussian (RBF) kernel applied to the finite-dimensional
+    vector representation ``A -> PI(A)``, and the Gaussian kernel on
+    a vector space is positive-definite.  In particular
+    ``k(A, A) = 1`` and ``0 < k(A, B) <= 1``.
+    """
+    cleaned_a = _validate_points(points_a)
+    cleaned_b = _validate_points(points_b)
+    sigma = float(sigma)
+    if not math.isfinite(sigma) or sigma <= 0:
+        raise ValueError("sigma must be a positive finite number")
+    combined = cleaned_a + cleaned_b
+    image_a = _shared_image(cleaned_a, combined, resolution, spread, weight)
+    image_b = _shared_image(cleaned_b, combined, resolution, spread, weight)
+    sq_dist = float(np.sum((image_a - image_b) ** 2))
+    return math.exp(-sq_dist / (2.0 * sigma ** 2))
+
+
+def persistence_image_kernel(
+    pairs_a: Sequence[PersistencePair],
+    pairs_b: Sequence[PersistencePair],
+    dim: int,
+    sigma: float = 1.0,
+    resolution: tuple[int, int] = (20, 20),
+    spread: float | None = None,
+    weight: str = "arctan",
+) -> float:
+    """Persistence-image Gaussian kernel between diagrams in one
+    dimension.  Essential classes are excluded.  See
+    :func:`persistence_image_kernel_from_points`."""
+    return persistence_image_kernel_from_points(
+        diagram_points(pairs_a, dim), diagram_points(pairs_b, dim),
+        sigma=sigma, resolution=resolution, spread=spread, weight=weight)
+
+
+_KERNEL_NAMES = ("landscape", "image")
+
+
+def gram_matrix_from_points(
+    diagrams: Sequence[Sequence[Point]],
+    kernel: str = "landscape",
+    **kwargs,
+) -> np.ndarray:
+    """Gram matrix of raw diagrams under a diagram kernel.
+
+    ``kernel`` is ``'landscape'`` (:func:`landscape_kernel_from_points`)
+    or ``'image'`` (:func:`persistence_image_kernel_from_points`);
+    extra keyword arguments are forwarded to the kernel.  The matrix
+    is symmetric by construction (only the upper triangle is computed)
+    and positive semidefinite up to numerical error, because both
+    kernels are positive-definite.
+    """
+    if kernel not in _KERNEL_NAMES:
+        raise ValueError(f"kernel must be one of {_KERNEL_NAMES}, got {kernel!r}")
+    cleaned = [_validate_points(d) for d in diagrams]
+    fn = (landscape_kernel_from_points if kernel == "landscape"
+          else persistence_image_kernel_from_points)
+    n = len(cleaned)
+    gram = np.zeros((n, n))
+    for i in range(n):
+        for j in range(i, n):
+            gram[i, j] = gram[j, i] = fn(cleaned[i], cleaned[j], **kwargs)
+    return gram
+
+
+def gram_matrix(
+    diagrams: Sequence[Sequence[PersistencePair]],
+    dim: int,
+    kernel: str = "landscape",
+    **kwargs,
+) -> np.ndarray:
+    """Gram matrix of persistence diagrams (pair lists) in one
+    dimension, under the ``'landscape'`` or ``'image'`` kernel.
+    Essential classes are excluded.  See :func:`gram_matrix_from_points`.
+    """
+    points = [diagram_points(d, dim) for d in diagrams]
+    return gram_matrix_from_points(points, kernel=kernel, **kwargs)
 
 
 # ---------------------------------------------------------------------------
