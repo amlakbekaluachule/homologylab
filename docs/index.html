@@ -36,7 +36,7 @@
 <div id="view-home">
 
 <header class="hero" id="top">
-  <p class="eyebrow">Computational topology</p>
+  <p class="eyebrow">Computational Topology · An Interactive Plate</p>
   <h1>How many holes<br>does your data have?</h1>
   <p class="hero-sub">HomologyLab computes persistent homology from first principles —
   simplicial complexes, boundary matrices over GF(2), and the standard reduction
@@ -91,6 +91,7 @@
     <p class="section-sub" id="preset-description">Eighteen points on a unit circle. Grow ε and watch one loop be born, persist, and eventually fill in.</p>
 
     <div class="panel stage">
+      <p class="fig-cap"><strong>Figure 1</strong> The Vietoris–Rips complex of a point cloud, drawn at scale ε. Drag the points; the complex, its Betti numbers and its persistence are recomputed on every frame.</p>
       <div class="toolbar">
         <div class="segmented" id="presets" role="group" aria-label="Point cloud presets">
           <button type="button" data-preset="circle" class="active" aria-pressed="true">Circle</button>
@@ -147,6 +148,7 @@
 
     <div class="analysis">
       <div class="panel">
+        <p class="fig-cap"><strong>Figure 2</strong> Homology of the complex at the current scale.</p>
         <h3>Homology at ε</h3>
         <div class="betti">
           <div><span class="beta" id="beta0">–</span><span class="beta-label">β<sub>0</sub> components</span></div>
@@ -172,17 +174,19 @@
       </div>
 
       <div class="panel">
+        <p class="fig-cap"><strong>Figure 3</strong> The persistence barcode of the point cloud.</p>
         <h3>Barcode</h3>
         <p class="panel-sub">Each bar is one homology class, from birth to death.
         The dashed line marks the current ε.</p>
         <canvas id="barcode" width="640" height="360" role="img"
-          aria-label="Persistence barcode. Gray bars are components, blue bars are loops."></canvas>
+          aria-label="Persistence barcode. Gray bars are components, teal bars are loops."></canvas>
         <p class="legend"><span class="swatch h0"></span>H<sub>0</sub> components
           <span class="swatch h1"></span>H<sub>1</sub> loops
           <span class="legend-note">Arrow: essential, never dies</span></p>
       </div>
 
       <div class="panel">
+        <p class="fig-cap"><strong>Figure 4</strong> The persistence diagram, birth against death.</p>
         <h3>Persistence diagram</h3>
         <p class="panel-sub">Birth against death. Points far from the diagonal are
         real features; points near it are noise.</p>

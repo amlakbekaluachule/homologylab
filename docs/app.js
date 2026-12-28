@@ -193,8 +193,8 @@ if (typeof document !== "undefined") {
   const epsOut = $("epsilon-value");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  const INK = "#1d1d1f", MUTED = "#6e6e73", FAINT = "#aeaeb2";
-  const ACCENT = "#0066cc", GRAY = "#86868b", GRID = "#f0f0f2", AXIS = "#d2d2d7";
+  const INK = "#292524", MUTED = "#57534e", FAINT = "#a8a29e";
+  const ACCENT = "#0f766e", GRAY = "#78716c", GRID = "#ede8dc", AXIS = "#d6d0c4";
 
   const DESCRIPTIONS = {
     circle: "Eighteen points on a unit circle. Grow ε and watch one loop be born, persist, and eventually fill in.",
@@ -254,7 +254,7 @@ if (typeof document !== "undefined") {
     const { ctx, w, h } = fitCanvas(canvas);
     const { scale, toCanvas } = geometry(w, h);
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = "#fffefa";
     ctx.fillRect(0, 0, w, h);
 
     if (show.grid) {
@@ -273,8 +273,8 @@ if (typeof document !== "undefined") {
     const d = distances(points);
 
     if (show.balls && eps > 0) {
-      ctx.fillStyle = "rgba(0,102,204,0.055)";
-      ctx.strokeStyle = "rgba(0,102,204,0.16)";
+      ctx.fillStyle = "rgba(15,118,110,0.055)";
+      ctx.strokeStyle = "rgba(15,118,110,0.16)";
       ctx.lineWidth = 1;
       for (const p of points) {
         const [x, y] = toCanvas(p);
@@ -285,7 +285,7 @@ if (typeof document !== "undefined") {
     }
 
     if (show.triangles) {
-      ctx.fillStyle = "rgba(0,102,204,0.10)";
+      ctx.fillStyle = "rgba(15,118,110,0.10)";
       for (let i = 0; i < points.length; i++)
         for (let j = i + 1; j < points.length; j++)
           for (let k = j + 1; k < points.length; k++)
@@ -299,7 +299,7 @@ if (typeof document !== "undefined") {
             }
     }
 
-    ctx.strokeStyle = "rgba(0,102,204,0.5)";
+    ctx.strokeStyle = "rgba(15,118,110,0.5)";
     ctx.lineWidth = 1.2;
     for (let i = 0; i < points.length; i++)
       for (let j = i + 1; j < points.length; j++)
@@ -443,7 +443,7 @@ if (typeof document !== "undefined") {
       const death = Math.min(p.death, EPS_MAX);
       ctx.beginPath();
       ctx.arc(X(p.birth), Y(death), p.dim === 1 ? 4.5 : 3.5, 0, 2 * Math.PI);
-      ctx.fillStyle = p.dim === 0 ? "rgba(134,134,139,0.85)" : ACCENT;
+      ctx.fillStyle = p.dim === 0 ? "rgba(120,113,108,0.85)" : ACCENT;
       ctx.fill();
       if (p.death === Infinity) {
         ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 1.4;
@@ -660,7 +660,7 @@ if (typeof document !== "undefined") {
   /* ------------------------- accounts (local demo) ------------------------ */
   const USERS_KEY = "homologylab.users.v1";
   const SESSION_KEY = "homologylab.session.v1";
-  const AVATAR_COLORS = ["#0066cc", "#1d1d1f", "#248a3d", "#bf4800", "#8944ab", "#0f766e"];
+  const AVATAR_COLORS = ["#0f766e", "#1d1d1f", "#248a3d", "#bf4800", "#8944ab", "#0f766e"];
   let authMode = "signin"; // signin | signup | forgot | reset
   let resetEmail = null, resetCode = null;
   let pendingSave = false;
