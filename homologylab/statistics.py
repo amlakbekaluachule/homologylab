@@ -51,6 +51,9 @@ from collections.abc import Sequence
 
 import numpy as np
 
+# np.trapz was removed in NumPy 2.0 in favour of np.trapezoid (identical semantics).
+_trapezoid = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
+
 from .diagram import _essential_count, _hungarian, bottleneck, diagram_points
 from .filtration import PersistencePair
 
@@ -368,7 +371,7 @@ def landscape_norm_from_points(
     res = _validate_resolution(resolution)
     rng = _validate_range(x_range, "x_range")
     xs, values, _ = _landscape_on_common_grid(cleaned, None, k, res, rng)
-    integral = float(np.sum(np.trapz(values ** 2, xs, axis=1)))
+    integral = float(np.sum(_trapezoid(values ** 2, xs, axis=1)))
     return math.sqrt(max(integral, 0.0))
 
 
@@ -413,7 +416,7 @@ def landscape_distance_from_points(
     xs, values_a, values_b = _landscape_on_common_grid(
         cleaned_a, cleaned_b, k, res, rng)
     assert values_b is not None
-    integral = float(np.sum(np.trapz((values_a - values_b) ** 2, xs, axis=1)))
+    integral = float(np.sum(_trapezoid((values_a - values_b) ** 2, xs, axis=1)))
     return math.sqrt(max(integral, 0.0))
 
 
