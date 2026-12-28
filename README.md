@@ -32,6 +32,17 @@ scratch: **cubical persistence** for 2D/3D image data, the **alpha complex**
 (Delaunay-based, 2D), **persistence statistics** (landscapes, images, silhouette,
 general p-Wasserstein distances), and the **Mapper algorithm**.
 
+A later wave added three more: **representative cycles** for persistence pairs
+(the actual GF(2) chain born at a pair's creator and killed by its destroyer),
+**positive-definite diagram kernels** (landscape L2 and persistence-image
+Gaussian, with Gram matrices), and a **streaming/chunked Rips construction**
+that processes edges and cliques in bounded blocks and reproduces the batch
+filtration exactly. Input validation was also hardened: non-finite point
+coordinates, NaN filtration values, negative `max_dim` and negative/NaN
+thresholds now raise clean `ValueError`s instead of silently corrupting pairs,
+and bottleneck/Wasserstein-1 are verified against brute-force matching
+enumeration on hundreds of seeded random diagrams in the test suite.
+
 ## Quick start
 
 ```bash
@@ -122,6 +133,49 @@ overlapping interval cover of the filter range, single-linkage clustering
 resulting clusters. On a circle with the height filter it recovers a graph
 with cycle rank exactly 1 — the loop — and on a figure eight, cycle rank 2.
 
+## Representative cycles, kernels, and streaming Rips
+
+**Representative cycles** (`Filtration.persistence_with_representatives()`,
+`representative_cycle(filtration, pair)`): the reduction is rerun tracking both
+the reduced boundary column R and the transformation column V over GF(2). A
+finite pair's representative is the support of R of its destroyer — a genuine
+cycle (it is a boundary of V, so ∂ of it vanishes), containing the creator,
+killed exactly by the destroyer; an essential pair's is the support of V of
+its creator; H₀ pairs return the creator vertex. On a 20-point circle the H₁
+representative is exactly the 20 ring edges forming a single loop, and the
+tests verify the algebra (boundary zero, not a boundary before death, a
+boundary once the destroyer enters) on random filtrations.
+
+**Diagram kernels** (`statistics.landscape_kernel`, `statistics.persistence_image_kernel`,
+`statistics.gram_matrix`): the landscape kernel is the L2 inner product of two
+diagrams' landscapes — positive-definite because it is an inner product under
+the landscape feature map, with k(A, A) = ‖λ_A‖₂². The persistence-image kernel
+is a Gaussian (RBF) kernel on persistence-image vectors computed on a shared
+pixel grid — positive-definite as a Gaussian kernel on a vector representation,
+with k(A, A) = 1. Tests assert symmetric PSD Gram matrices on random diagrams.
+
+**Streaming Rips** (`stream_rips_blocks`, `rips_filtration_streaming`): edges
+are enumerated and threshold-tested one block at a time (never materialising
+the full edge list), adjacency accumulates block by block, and higher cliques
+are buffered and yielded in blocks of at most `chunk_size`. The resulting
+filtration and persistence pairs are *identical* to the batch path, tested
+down to `chunk_size=1` on circles, two circles, Gaussian clusters, random
+clouds, and a duplicates-containing cloud. Measured on this machine
+(noisy circle, max_dim=2, median of 5 construction runs / 3 full runs):
+
+| n points | simplices | batch construction | streaming construction (chunk 512) | batch + persistence | streaming + persistence |
+|---:|---:|---:|---:|---:|---:|
+| 25 | 15,275 | 0.103s | 0.108s | 0.187s | 0.199s |
+| 40 | 102,090 | 0.872s | 0.935s | 2.417s | 2.553s |
+
+So streaming trades roughly 6% speed for bounded block-by-block memory —
+worth it when the edge list itself is the problem, not a free speedup.
+(The batch constructor separately got faster in the same wave: clique
+diameters are computed incrementally instead of rescanning every pair of
+every new clique — noisy circle with 40 points, construction only, median
+of 5: max_dim=1 0.184s → 0.054s, max_dim=2 1.475s → 0.775s, identical
+simplex counts and pairs.)
+
 ## Benchmark: Rips persistence vs cloud size
 
 `python benchmarks/benchmark_rips.py` (median of 3 runs after a warm-up,
@@ -168,14 +222,17 @@ homologylab/
   complex.py      SimplicialComplex, boundary matrices, Betti numbers,
                   standard complexes (sphere, torus, octahedron, …)
   filtration.py   Filtration, persistence by matrix reduction (clearing),
-                  Vietoris–Rips construction
+                  representative cycles, Vietoris–Rips construction,
+                  streaming/chunked Rips construction
   diagram.py      Diagram statistics; exact bottleneck & Wasserstein-1
   cubical.py      Cubical complexes and lower-star persistence for
                   2D/3D images, synthetic image builders
   alpha.py        Delaunay triangulation (Bowyer–Watson) and the
                   alpha complex filtration in 2D
   statistics.py   Landscapes, silhouette, persistence images, Betti
-                  curves, general p-Wasserstein distances
+                  curves, general p-Wasserstein distances, diagram
+                  kernels (landscape L2, persistence-image Gaussian)
+                  and Gram matrices
   mapper.py       Mapper: filter functions, interval covers,
                   single-linkage clustering, nerve graphs
   pointclouds.py  Seeded examples: circle, clusters, figure eight,
@@ -194,7 +251,7 @@ docs/             Interactive demo (GitHub Pages, zero build step);
 python -m pytest
 ```
 
-The suite checks, among other things:
+347 tests, all passing. The suite checks, among other things:
 
 - **∂∘∂ = 0** for every standard complex;
 - **known Betti numbers**: circle [1, 1], filled triangle [1, 0, 0], 2-sphere [1, 0, 1],
@@ -221,7 +278,19 @@ The suite checks, among other things:
 - **extended validation**: torus / sphere / two disjoint circles / figure
   eight / noisy annulus persistence structure, plus measured bottleneck
   stability under bounded point perturbations (≤ 2·√2·δ, as the theorem
-  predicts).
+  predicts);
+- **scrutiny**: empty/single/duplicate/collinear clouds, clean errors for
+  non-finite inputs and bad `max_dim`/`threshold`, deterministic
+  tie-breaking under input shuffling, bottleneck/Wasserstein-1 vs
+  brute-force matching enumeration on 200 seeded random diagrams, and
+  Betti numbers from pairs vs brute-force GF(2) ranks on random clouds;
+- **representative cycles**: boundary zero, contains the creator, not a
+  boundary before death (never, for essential pairs), and the circle /
+  annulus H₁ representatives forming a single geometric loop;
+- **kernels**: symmetric PSD Gram matrices, landscape self-kernel =
+  squared landscape norm, Cauchy–Schwarz, image-kernel unit diagonal;
+- **streaming**: streamed filtrations and pair multisets identical to
+  the batch path on five cloud types, down to `chunk_size=1`.
 
 The demo's JavaScript engine is headless-checked against the same invariants
 (Betti numbers vs alive pairs on every preset, circle/figure-eight loop detection).
