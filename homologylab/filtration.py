@@ -50,6 +50,13 @@ class PersistencePair:
 class Filtration:
     """An ordered list of (simplex, value) entries forming a filtration."""
 
+    # Tie-breaking (documented behaviour): the total order is by value,
+    # then dimension (faces before cofaces at equal value), then
+    # lexicographic simplex order.  This order is total and deterministic
+    # regardless of the order entries are supplied in, so filtrations
+    # with many simplices at an identical value (duplicate points,
+    # regular grids, collinear configurations) always reduce to the
+    # same persistence pairs.
     def __init__(self, entries: Iterable[tuple[Iterable[int], float]]) -> None:
         cleaned: dict[Simplex, float] = {}
         for simplex, value in entries:
@@ -57,6 +64,12 @@ class Filtration:
             if not simplex:
                 raise ValueError("empty simplex in filtration")
             value = float(value)
+            if not math.isfinite(value):
+                raise ValueError(
+                    "filtration values must be finite; a simplex entering "
+                    "at NaN or infinity would corrupt the total order and "
+                    "silently produce meaningless persistence pairs"
+                )
             # A simplex enters at the earliest value it is given; faces are
             # forced in no later than their cofaces below.
             if simplex not in cleaned or value < cleaned[simplex]:
@@ -164,6 +177,11 @@ def pairwise_distances(points: np.ndarray) -> np.ndarray:
     points = np.asarray(points, dtype=float)
     if points.ndim != 2:
         raise ValueError("points must be an (n, d) array")
+    if not np.all(np.isfinite(points)):
+        raise ValueError(
+            "points must be finite; NaN or infinite coordinates make "
+            "distances NaN/infinite and silently corrupt the filtration"
+        )
     diff = points[:, None, :] - points[None, :, :]
     return np.sqrt(np.sum(diff * diff, axis=-1))
 
@@ -185,7 +203,20 @@ def rips_filtration(
     thresholds stay cheap even for a few hundred points.  With
     ``threshold=inf`` every clique is present, which grows combinatorially
     -- pass a threshold for clouds beyond ~25 points.
+
+    Edge cases (documented behaviour): an empty cloud gives an empty
+    filtration (no pairs); a single point gives one essential H0 class;
+    duplicate points are allowed -- their zero-distance edges enter at
+    value 0, producing zero-persistence H0 pairs.  ``max_dim`` must be
+    >= 0 and ``threshold`` must be >= 0 (or ``inf``); NaN thresholds and
+    non-finite point coordinates raise ``ValueError``.
     """
+    if max_dim < 0:
+        raise ValueError(f"max_dim must be >= 0, got {max_dim!r}")
+    threshold = float(threshold)
+    if math.isnan(threshold) or threshold < 0:
+        raise ValueError(
+            f"threshold must be >= 0 or inf, got {threshold!r}")
     distances = pairwise_distances(points)
     n = distances.shape[0]
     entries: list[tuple[Simplex, float]] = [((i,), 0.0) for i in range(n)]
@@ -200,22 +231,27 @@ def rips_filtration(
             adjacency[j].add(i)
             entries.append(((i, j), float(distances[i, j])))
 
-    def grow(clique: Simplex, candidates: set[int]) -> None:
+    def grow(clique: Simplex, candidates: set[int], diameter: float) -> None:
         if len(clique) - 1 >= simplex_dim_limit:
             return
         for v in sorted(candidates):
             if v <= clique[-1]:
                 continue
             new_clique = clique + (v,)
-            diameter = max(
-                float(distances[a, b]) for a, b in combinations(new_clique, 2)
-            )
-            entries.append((new_clique, diameter))
-            grow(new_clique, candidates & adjacency[v])
+            # Incremental diameter: the new clique's diameter is the old
+            # diameter or the largest distance from v into the clique --
+            # no need to rescan every pair of the new clique.
+            new_diameter = diameter
+            for u in clique:
+                d = float(distances[v, u])
+                if d > new_diameter:
+                    new_diameter = d
+            entries.append((new_clique, new_diameter))
+            grow(new_clique, candidates & adjacency[v], new_diameter)
 
     if simplex_dim_limit >= 2:
         for i in range(n):
-            grow((i,), {j for j in adjacency[i] if j > i})
+            grow((i,), {j for j in adjacency[i] if j > i}, 0.0)
     return Filtration(entries)
 
 
