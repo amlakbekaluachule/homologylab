@@ -197,6 +197,24 @@ circle recovers its long H₁ bar within bottleneck 0.35 in both
 dimensions. Those are empirical tolerances for the tested
 configurations, not a theorem about arbitrary clouds.
 
+## Distance-to-measure (DTM) filtration
+
+**DTM filtration** (`distance_to_measure`, `dtm_filtration`,
+`dtm_persistence`): the distance-to-measure of Chazal–Cohen-Steiner–
+Merigot smooths the distance to the cloud — DTM(x) is the root-mean-
+square distance to the k nearest cloud points — and the DTM filtration
+is the Rips filtration weighted by it: a vertex enters at its own DTM
+value, a simplex at the max of its diameter and its vertices' DTM
+values. Gross outliers have large DTM, so they are born near the scale
+at which they join instead of sitting isolated from scale 0. Measured
+on the seeded configuration in the test suite (a noisy 30-point
+circle plus three gross outliers, k = 5): the bottleneck distance to
+the clean cloud's Rips diagram in H₀ drops from 4.46 (plain Rips on
+the contaminated cloud) to 0.79 (DTM), while H₁ is comparable either
+way (0.21) — the win is H₀ robustness, stated as exactly that. DTM at
+a cloud point is leave-one-out (the point is excluded from its own
+neighbour list), documented in the module.
+
 ## Benchmark: Rips persistence vs cloud size
 
 `python benchmarks/benchmark_rips.py` (median of 3 runs after a warm-up,
@@ -258,6 +276,8 @@ homologylab/
                   single-linkage clustering, nerve graphs
   witness.py      Witness complex: maxmin landmark selection and the
                   witness filtration for large point clouds
+  dtm.py          Distance-to-measure and the DTM-weighted Rips
+                  filtration (outlier-robust persistence)
   pointclouds.py  Seeded examples: circle, clusters, figure eight,
                   two circles, annulus, sphere, torus
 tests/            pytest suite (see below)
@@ -274,7 +294,7 @@ docs/             Interactive demo (GitHub Pages, zero build step);
 python -m pytest
 ```
 
-357 tests, all passing. The suite checks, among other things:
+366 tests, all passing. The suite checks, among other things:
 
 - **∂∘∂ = 0** for every standard complex;
 - **known Betti numbers**: circle [1, 1], filled triangle [1, 0, 0], 2-sphere [1, 0, 1],
