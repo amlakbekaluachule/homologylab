@@ -273,9 +273,12 @@ def is_valid_cell(cell: CubicalCell, shape: Sequence[int]) -> bool:
 def validate_image(image: np.ndarray) -> np.ndarray:
     """Validate an image and return it as a float numpy array.
 
-    Images must be non-empty 2-D or 3-D arrays.  NaN values are rejected:
-    they have no place in a filtration, since every comparison with NaN
-    is false and the resulting order would be meaningless.
+    Images must be non-empty 2-D or 3-D arrays.  Non-finite values are
+    rejected: NaN has no place in a filtration, since every comparison
+    with NaN is false and the resulting order would be meaningless,
+    and an infinite value would put cells at infinity and produce
+    persistence pairs born and dying at ``inf`` whose persistence is
+    NaN -- silently corrupting every downstream diagram statistic.
     """
     array = np.asarray(image, dtype=float)
     if array.ndim not in (2, 3):
@@ -284,8 +287,8 @@ def validate_image(image: np.ndarray) -> np.ndarray:
         )
     if array.size == 0 or any(side == 0 for side in array.shape):
         raise ValueError("image must be non-empty")
-    if np.isnan(array).any():
-        raise ValueError("image contains NaN values")
+    if not np.isfinite(array).all():
+        raise ValueError("image contains NaN or infinite values")
     return array
 
 
