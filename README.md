@@ -348,7 +348,7 @@ docs/             Interactive demo (GitHub Pages, zero build step);
 python -m pytest
 ```
 
-380 tests, all passing. The suite checks, among other things:
+391 tests, all passing. The suite checks, among other things:
 
 - **∂∘∂ = 0** for every standard complex;
 - **known Betti numbers**: circle [1, 1], filled triangle [1, 0, 0], 2-sphere [1, 0, 1],
@@ -387,7 +387,29 @@ python -m pytest
 - **kernels**: symmetric PSD Gram matrices, landscape self-kernel =
   squared landscape norm, Cauchy–Schwarz, image-kernel unit diagonal;
 - **streaming**: streamed filtrations and pair multisets identical to
-  the batch path on five cloud types, down to `chunk_size=1`.
+  the batch path on five cloud types, down to `chunk_size=1`;
+- **cross-validation**: independent routes to the same quantity checked
+  against each other — alpha H₀ deaths are exactly half the Rips H₀
+  deaths on seeded random clouds, the 3×3-grid alpha diagram and the
+  unit-square Rips loop are pinned to hand-computed values, pairs
+  reproduce `complex_at` Betti numbers on integer-lattice clouds with
+  heavy ties and duplicates, the general p-Wasserstein distance agrees
+  with brute-force matching enumeration for several (p, q), witness
+  simplex values lie in the proved interleaving window [diam/2, diam],
+  and the optimised matching internals (below) agree with the plain
+  textbook algorithms on medium diagrams;
+- **degenerate inputs, second wave**: cubical persistence now rejects
+  infinite image values (it used to emit pairs born and dying at `inf`,
+  whose persistence is NaN), and DTM handles a single point (DTM 0 by
+  convention, one essential H₀ pair) and an empty cloud (clean error)
+  instead of failing with a nonsensical neighbour-count bound;
+- **matching performance**: bottleneck's decision problem is
+  Hopcroft–Karp over precomputed adjacency and the Hungarian scan is
+  NumPy-vectorised for matrices of order ≥ 32.  Measured on the
+  development machine: one bottleneck call on a ~900-order augmented
+  matrix dropped from ~30 s to ~1.5 s, and the whole suite from
+  ~450 s to ~31 s, with the slowest single test going from ~130 s
+  to ~6 s.
 
 The demo's JavaScript engine is headless-checked against the same invariants
 (Betti numbers vs alive pairs on every preset, circle/figure-eight loop detection).

@@ -142,3 +142,46 @@ def test_dtm_diagram_closer_to_clean_than_rips():
     b_rips_h1 = bottleneck(clean_rips, dirty_rips, 1)
     b_dtm_h1 = bottleneck(clean_rips, dirty_dtm, 1)
     assert b_dtm_h1 <= b_rips_h1 + 0.02
+
+
+# ---------------------------------------------------------------------------
+# Degenerate clouds (advanced scrutiny wave)
+# ---------------------------------------------------------------------------
+
+def test_dtm_single_point_is_zero_by_convention():
+    # Regression: a single point used to fail with the nonsense bound
+    # "k must satisfy 1 <= k <= 0".  Leave-one-out DTM has no
+    # neighbours to measure to, so the value is 0 by the package's
+    # single-point convention (as in homologylab.mapper's filters),
+    # and the DTM persistence of one point is the same single
+    # essential H0 class plain Rips gives.
+    points = np.array([[3.0, -1.0]])
+    assert distance_to_measure(points) == pytest.approx([0.0])
+    assert distance_to_measure(points, k=1) == pytest.approx([0.0])
+    with pytest.raises(ValueError):
+        distance_to_measure(points, k=1, mass=0.5)  # still exclusive
+    pairs = dtm_persistence(points)
+    assert len(pairs) == 1
+    assert pairs[0].dim == 0 and pairs[0].is_essential
+    assert pairs[0].birth == pytest.approx(0.0)
+    rips_pairs = persistence_pairs(points)
+    assert len(rips_pairs) == 1 and rips_pairs[0].is_essential
+
+
+def test_dtm_empty_cloud_raises_cleanly():
+    # Regression: an empty cloud used to fail with "1 <= k <= -1".
+    empty = np.empty((0, 2))
+    with pytest.raises(ValueError, match="at least one point"):
+        distance_to_measure(empty)
+    with pytest.raises(ValueError, match="at least one point"):
+        distance_to_measure(empty, queries=np.array([[0.0, 0.0]]))
+    with pytest.raises(ValueError):
+        dtm_persistence(empty)
+
+
+def test_dtm_single_point_cloud_with_queries_still_works():
+    # The queries path never had the leave-one-out problem: k <= n
+    # there, so a one-point cloud answers queries normally.
+    points = np.array([[0.0, 0.0]])
+    values = distance_to_measure(points, k=1, queries=np.array([[3.0, 4.0]]))
+    assert values == pytest.approx([5.0])

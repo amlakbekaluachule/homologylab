@@ -580,6 +580,25 @@ class TestEdgeCases:
         with pytest.raises(ValueError):
             cubical_persistence(image)
 
+    def test_infinite_image_raises(self):
+        # Regression (advanced scrutiny wave): validate_image used to
+        # reject NaN only, so an infinite pixel value flowed into the
+        # reduction and produced pairs born and dying at inf -- whose
+        # persistence is NaN -- instead of an error.  Every other
+        # module in the package rejects non-finite input; cubical now
+        # does too, at every entry point that validates the image.
+        for bad_value in (np.inf, -np.inf):
+            image = np.ones((3, 3))
+            image[1, 1] = bad_value
+            with pytest.raises(ValueError):
+                cubical_persistence(image)
+            with pytest.raises(ValueError):
+                CubicalFiltration(image)
+            with pytest.raises(ValueError):
+                betti_at(image, 0.0)
+            with pytest.raises(ValueError):
+                validate_image(image)
+
     def test_helper_validation(self):
         with pytest.raises(ValueError):
             binary_disk((4, 4, 4), (1, 1, 1), 2)  # 3-D shape for a 2-D helper

@@ -57,7 +57,13 @@ import numpy as np
 # np.trapz was removed in NumPy 2.0 in favour of np.trapezoid (identical semantics).
 _trapezoid = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
 
-from .diagram import _essential_count, _hungarian, bottleneck, diagram_points
+from .diagram import (
+    _essential_count,
+    _has_matching,
+    _hungarian,
+    bottleneck,
+    diagram_points,
+)
 from .filtration import PersistencePair
 
 Point = tuple[float, float]
@@ -965,23 +971,12 @@ def _augmented_cost_matrix_lq(
 def _has_perfect_matching(cost: list[list[float]], limit: float) -> bool:
     """True iff a perfect matching exists using edges of cost <= limit.
 
-    Kuhn's augmenting-path algorithm; used only for the ``p = inf``
-    (bottleneck-style) case of :func:`wasserstein`.
+    Delegates to :func:`homologylab.diagram._has_matching` (the
+    Hopcroft-Karp implementation) -- this module used to carry a
+    second, slower Kuhn copy of the same algorithm; used only for
+    the ``p = inf`` (bottleneck-style) case of :func:`wasserstein`.
     """
-    n = len(cost)
-    match_to_row = [-1] * n
-
-    def augment(row: int, seen: list[bool]) -> bool:
-        for col in range(n):
-            if seen[col] or cost[row][col] > limit:
-                continue
-            seen[col] = True
-            if match_to_row[col] == -1 or augment(match_to_row[col], seen):
-                match_to_row[col] = row
-                return True
-        return False
-
-    return all(augment(row, [False] * n) for row in range(n))
+    return _has_matching(cost, limit)
 
 
 def _bottleneck_lq(a: Sequence[Point], b: Sequence[Point], q: float) -> float:

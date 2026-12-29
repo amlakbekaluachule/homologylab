@@ -37,7 +37,9 @@ the sparsity *around* the point (with the point included, every cloud
 point would get a spurious zero contribution).  For external query
 points the k nearest cloud points are used as-is.  ``k`` is the
 neighbour count; ``mass`` is the fraction ``k / n``.  Supply at most
-one of them; the default is ``mass = 0.1``.
+one of them; the default is ``mass = 0.1``.  A single point has no
+leave-one-out neighbours and is assigned DTM 0 by convention; an
+empty cloud raises ``ValueError``.
 """
 
 from __future__ import annotations
@@ -91,10 +93,27 @@ def distance_to_measure(
     is an ``(q, d)`` array and the result has one value per query,
     using the q points' k nearest cloud points.  ``k`` / ``mass``
     select the neighbourhood size (default ``mass = 0.1``).
+
+    Degenerate clouds: an empty cloud raises ``ValueError``.  A
+    single point has no leave-one-out neighbours; its DTM is defined
+    as 0 (the single-point convention of :mod:`homologylab.mapper`),
+    so :func:`dtm_persistence` of one point is one essential H0 pair,
+    matching plain Rips.
     """
     points = np.asarray(points, dtype=float)
     distances = pairwise_distances(points)  # validates shape/finiteness
     n = distances.shape[0]
+    if n == 0:
+        raise ValueError("distance_to_measure needs at least one point")
+    if queries is None and n == 1:
+        # Leave-one-out DTM of a lone point has no neighbours to
+        # measure to; by the convention used for the single-point
+        # filters in homologylab.mapper its value is 0, so the DTM
+        # filtration of one point is its single essential H0 class,
+        # exactly as for plain Rips.
+        if k is not None and mass is not None:
+            raise ValueError("supply at most one of k= and mass=")
+        return np.zeros(1, dtype=float)
     if queries is None:
         k = _resolve_k(n, k, mass, leave_one_out=True)
         ordered = np.sort(distances, axis=1)
