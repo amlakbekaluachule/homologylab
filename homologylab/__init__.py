@@ -63,6 +63,12 @@ from .mapper import (
     pca_filter,
     radial_filter,
 )
+from .vineyards import (
+    Trajectory,
+    Vineyard,
+    VineyardEvent,
+    vineyard,
+)
 from .dtm import (
     distance_to_measure,
     dtm_filtration,
@@ -97,6 +103,9 @@ __all__ = [
     "MapperGraph",
     "PersistencePair",
     "SimplicialComplex",
+    "Trajectory",
+    "Vineyard",
+    "VineyardEvent",
     "alpha_complex_at",
     "alpha_filtration",
     "alpha_persistence",
@@ -149,6 +158,7 @@ __all__ = [
     "tetrahedron_boundary",
     "torus_grid",
     "total_persistence",
+    "vineyard",
     "wasserstein",
     "wasserstein1",
     "witness_filtration",
