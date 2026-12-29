@@ -43,6 +43,17 @@ thresholds now raise clean `ValueError`s instead of silently corrupting pairs,
 and bottleneck/Wasserstein-1 are verified against brute-force matching
 enumeration on hundreds of seeded random diagrams in the test suite.
 
+A third wave added four more, each with its approximation stated
+rather than hidden: the **witness complex** (maxmin landmarks;
+diagrams verified against full Rips within stated bottleneck
+tolerances), the **DTM filtration** (distance-to-measure weighting;
+H₀ bottleneck to the clean diagram drops 4.46 → 0.79 on the seeded
+outlier configuration), the **sliced Wasserstein** distance and
+kernel (PSD for the p = 1 form; a pinned counterexample for p = 2),
+and **vineyard-lite** (diagram-point trajectories along a path of
+clouds, chained from optimal matchings). Details in the sections
+below.
+
 ## Quick start
 
 ```bash
@@ -234,6 +245,27 @@ Gaussian form is included as a similarity but is *not* PSD in
 general — the suite pins a concrete counterexample (smallest
 eigenvalue ≈ −0.013) instead of hiding it.
 
+## Vineyard-lite
+
+**Vineyards** (`vineyard`, `Vineyard`, `Trajectory`,
+`VineyardEvent`): given a path of point clouds (same points, moved),
+compute each step's Rips diagram and chain optimal matchings between
+consecutive diagrams — Hungarian, on the same diagonal-augmented
+L∞ cost matrix as the exact distances — into trajectories of
+diagram points, flagging every trajectory start/end as a birth/death
+event. Essential points are matched separately in birth order;
+zero-persistence points are not tracked (they are diagonal noise),
+and `min_persistence` raises that floor. It is *lite*, and the
+module says why: a true vineyard updates the filtration under point
+transpositions, while this chains independent matchings, which can
+swap identities when two points cross. On the seeded test path (one
+point of a 16-gon moved radially outward in steps of 0.04) the
+loop's trajectory is alive at all 8 steps and its largest
+single-step move is 0.027 — below the 0.04 the point itself moved,
+as stability promises; a one-step teleport instead flags the moved
+point's old H₀ bar as a death and its new long bar as a birth,
+while the H₁ loop survives as one trajectory.
+
 ## Benchmark: Rips persistence vs cloud size
 
 `python benchmarks/benchmark_rips.py` (median of 3 runs after a warm-up,
@@ -297,6 +329,9 @@ homologylab/
                   witness filtration for large point clouds
   dtm.py          Distance-to-measure and the DTM-weighted Rips
                   filtration (outlier-robust persistence)
+  vineyards.py    Vineyard-lite: optimal-matching trajectories of
+                  diagram points along a path of point clouds, with
+                  birth/death events and continuity reports
   pointclouds.py  Seeded examples: circle, clusters, figure eight,
                   two circles, annulus, sphere, torus
 tests/            pytest suite (see below)
@@ -313,7 +348,7 @@ docs/             Interactive demo (GitHub Pages, zero build step);
 python -m pytest
 ```
 
-373 tests, all passing. The suite checks, among other things:
+380 tests, all passing. The suite checks, among other things:
 
 - **∂∘∂ = 0** for every standard complex;
 - **known Betti numbers**: circle [1, 1], filled triangle [1, 0, 0], 2-sphere [1, 0, 1],
@@ -374,6 +409,13 @@ The demo's JavaScript engine is headless-checked against the same invariants
   and say so. The eps=None default is a documented heuristic, not a principle.
 - **Essential classes** in thresholded filtrations mean "alive at the threshold", not
   "alive forever" — deaths beyond the threshold are not observed.
+- **The witness complex is an approximation**: its filtration interleaves with Rips on
+  the landmarks (factor 2 in scale), and the bottleneck tolerances in the tests are
+  empirical measurements on the tested configurations, not a theorem.
+- **The sliced Wasserstein kernel is PSD only for p = 1**; the p = 2 Gaussian form has
+  a pinned counterexample and should not feed solvers that assume a PSD kernel.
+- **Vineyard-lite chains independent optimal matchings**; when two diagram points
+  cross, identities can swap. It is a tracker, not a filtration-update vineyard.
 - The demo caps point clouds at 36 points and computes H₀/H₁ only, to stay interactive.
 
 ## Author
