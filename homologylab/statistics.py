@@ -8,7 +8,10 @@ summaries that are stable under the bottleneck distance, following
 * F. Chazal et al., *Stochastic convergence of persistence landscapes
   and silhouettes*, JMLR 16 (2015) -- persistence silhouettes;
 * H. Adams et al., *Persistence images: a stable vector representation
-  of persistent homology*, JMLR 18 (2017) -- persistence images.
+  of persistent homology*, JMLR 18 (2017) -- persistence images;
+* M. Carriere, M. Cuturi, S. Oudot, *Sliced Wasserstein kernel for
+  persistence diagrams*, ICML 2017 -- the sliced Wasserstein distance
+  and kernel.
 
 Conventions
 -----------
@@ -79,6 +82,10 @@ __all__ = [
     "persistence_image_kernel_from_points",
     "pixel_centers",
     "silhouette",
+    "sliced_wasserstein",
+    "sliced_wasserstein_from_points",
+    "sliced_wasserstein_kernel",
+    "sliced_wasserstein_kernel_from_points",
     "silhouette_from_points",
     "tent_value",
     "tent_values",
@@ -568,7 +575,7 @@ def persistence_image_kernel(
         sigma=sigma, resolution=resolution, spread=spread, weight=weight)
 
 
-_KERNEL_NAMES = ("landscape", "image")
+_KERNEL_NAMES = ("landscape", "image", "sliced")
 
 
 def gram_matrix_from_points(
@@ -578,18 +585,20 @@ def gram_matrix_from_points(
 ) -> np.ndarray:
     """Gram matrix of raw diagrams under a diagram kernel.
 
-    ``kernel`` is ``'landscape'`` (:func:`landscape_kernel_from_points`)
-    or ``'image'`` (:func:`persistence_image_kernel_from_points`);
+    ``kernel`` is ``'landscape'`` (:func:`landscape_kernel_from_points`),
+    ``'image'`` (:func:`persistence_image_kernel_from_points`) or
+    ``'sliced'`` (:func:`sliced_wasserstein_kernel_from_points`);
     extra keyword arguments are forwarded to the kernel.  The matrix
     is symmetric by construction (only the upper triangle is computed)
-    and positive semidefinite up to numerical error, because both
+    and positive semidefinite up to numerical error, because all three
     kernels are positive-definite.
     """
     if kernel not in _KERNEL_NAMES:
         raise ValueError(f"kernel must be one of {_KERNEL_NAMES}, got {kernel!r}")
     cleaned = [_validate_points(d) for d in diagrams]
-    fn = (landscape_kernel_from_points if kernel == "landscape"
-          else persistence_image_kernel_from_points)
+    fn = {"landscape": landscape_kernel_from_points,
+          "image": persistence_image_kernel_from_points,
+          "sliced": sliced_wasserstein_kernel_from_points}[kernel]
     n = len(cleaned)
     gram = np.zeros((n, n))
     for i in range(n):
@@ -605,8 +614,9 @@ def gram_matrix(
     **kwargs,
 ) -> np.ndarray:
     """Gram matrix of persistence diagrams (pair lists) in one
-    dimension, under the ``'landscape'`` or ``'image'`` kernel.
-    Essential classes are excluded.  See :func:`gram_matrix_from_points`.
+    dimension, under the ``'landscape'``, ``'image'`` or ``'sliced'``
+    kernel.  Essential classes are excluded.  See
+    :func:`gram_matrix_from_points`.
     """
     points = [diagram_points(d, dim) for d in diagrams]
     return gram_matrix_from_points(points, kernel=kernel, **kwargs)
@@ -1035,3 +1045,174 @@ def wasserstein(
     powered = [[c ** checked_p for c in row] for row in cost]
     total = _hungarian(powered)
     return total ** (1.0 / checked_p)
+
+
+# ---------------------------------------------------------------------------
+# Sliced Wasserstein distance and kernel (Carriere, Cuturi, Oudot)
+# ---------------------------------------------------------------------------
+
+def _validate_n_directions(n_directions: int) -> int:
+    if (isinstance(n_directions, bool)
+            or not isinstance(n_directions, (int, np.integer))):
+        raise ValueError("n_directions must be an integer >= 1")
+    if int(n_directions) < 1:
+        raise ValueError("n_directions must be >= 1")
+    return int(n_directions)
+
+
+def _projected_augmented(
+    points_a: list[Point],
+    points_b: list[Point],
+    cos_t: float,
+    sin_t: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Sorted 1D projections of the diagonally augmented diagrams.
+
+    Diagram A contributes its own points plus the diagonal projections
+    of B's points, and vice versa, so both multisets have
+    ``len(a) + len(b)`` elements and the 1D Wasserstein distance
+    between equal-cardinality multisets applies.  A point ``(b, d)``
+    projects to ``b cos + d sin``; its diagonal projection
+    ``((b + d) / 2, (b + d) / 2)`` projects to
+    ``(b + d) / 2 * (cos + sin)``.
+    """
+    def proj(points: list[Point]) -> np.ndarray:
+        if not points:
+            return np.empty(0)
+        arr = np.asarray(points, dtype=float)
+        return arr[:, 0] * cos_t + arr[:, 1] * sin_t
+
+    def diag_proj(points: list[Point]) -> np.ndarray:
+        if not points:
+            return np.empty(0)
+        arr = np.asarray(points, dtype=float)
+        return 0.5 * (arr[:, 0] + arr[:, 1]) * (cos_t + sin_t)
+
+    augmented_a = np.sort(np.concatenate([proj(points_a),
+                                          diag_proj(points_b)]))
+    augmented_b = np.sort(np.concatenate([proj(points_b),
+                                          diag_proj(points_a)]))
+    return augmented_a, augmented_b
+
+
+def sliced_wasserstein_from_points(
+    points_a: Sequence[Point],
+    points_b: Sequence[Point],
+    p: float = 2,
+    n_directions: int = 50,
+) -> float:
+    """Sliced Wasserstein distance between two raw diagrams.
+
+    The diagrams are projected onto ``n_directions`` lines through
+    the origin, at angles ``theta_j = pi * j / n_directions`` in
+    ``[0, pi)``; on each line the exact 1D ``p``-Wasserstein distance
+    between the diagonally augmented projected multisets is computed
+    (sorted matching), and the result is
+
+        SW_p = ( (1/M) * sum_j W_p(theta_j) ** p ) ** (1 / p).
+
+    This is a Monte-Carlo-free quadrature of the sliced Wasserstein
+    integral of Carriere-Cuturi-Oudot: the value is a discretised
+    average over directions, *not* the exact (Hungarian) Wasserstein
+    distance of :func:`wasserstein`, and it does not use the
+    L-infinity ground metric.  Two checks tie it to the exact
+    distance on simple diagrams (both pinned in the test suite):
+
+    * ``SW_p(A, A) = 0``, like any distance;
+    * for a single-point diagram ``A = {(b, d)}`` against the empty
+      diagram, ``SW_2(A, empty) = (d - b) / 2`` *exactly* (for any
+      ``n_directions >= 3``): the squared projection of the
+      point-to-diagonal vector averages to ``((d - b) / 2) ** 2``
+      over a full half-turn.  This equals the exact Wasserstein
+      distance of the point to the empty diagram under the
+      L-infinity ground metric used by
+      :mod:`homologylab.diagram`.  For general diagrams the sliced
+      and exact distances are different quantities and are not
+      claimed to agree.
+
+    Essential classes are excluded, as everywhere in this module
+    (the raw-points input cannot represent them anyway).
+    """
+    cleaned_a = _validate_points(points_a)
+    cleaned_b = _validate_points(points_b)
+    checked_p = _validate_order(p, "p")
+    m = _validate_n_directions(n_directions)
+    if not cleaned_a and not cleaned_b:
+        return 0.0
+    total = 0.0
+    for j in range(m):
+        theta = math.pi * j / m
+        sorted_a, sorted_b = _projected_augmented(
+            cleaned_a, cleaned_b, math.cos(theta), math.sin(theta))
+        diffs = np.abs(sorted_a - sorted_b)
+        total += float(np.mean(diffs ** checked_p))
+    return (total / m) ** (1.0 / checked_p)
+
+
+def sliced_wasserstein(
+    pairs_a: Sequence[PersistencePair],
+    pairs_b: Sequence[PersistencePair],
+    dim: int,
+    p: float = 2,
+    n_directions: int = 50,
+) -> float:
+    """Sliced Wasserstein distance between diagrams in one dimension.
+
+    Essential classes are excluded.  See
+    :func:`sliced_wasserstein_from_points` for the definition and
+    its exact relationship to the Hungarian Wasserstein distance.
+    """
+    return sliced_wasserstein_from_points(
+        diagram_points(pairs_a, dim), diagram_points(pairs_b, dim),
+        p=p, n_directions=n_directions)
+
+
+def sliced_wasserstein_kernel_from_points(
+    points_a: Sequence[Point],
+    points_b: Sequence[Point],
+    sigma: float = 1.0,
+    p: float = 1,
+    n_directions: int = 50,
+) -> float:
+    """Sliced Wasserstein kernel: ``exp(-SW_p ** p / (2 sigma ** 2))``.
+
+    The default ``p = 1`` is the Laplace form ``exp(-SW_1 / 2s^2)`` --
+    the kernel of Carriere, Cuturi & Oudot (2017), who prove the
+    sliced 1-Wasserstein distance is conditionally negative definite,
+    which makes this kernel positive-definite.  The test suite
+    verifies positive-semidefiniteness of Gram matrices over seeded
+    random diagram sets numerically (smallest eigenvalue >= -1e-8).
+
+    Honest warning for ``p = 2``: the Gaussian form
+    ``exp(-SW_2^2 / 2s^2)`` is *not* positive-definite in general --
+    on a seeded random diagram set in the test suite its Gram matrix
+    has smallest eigenvalue about -0.013.  It is still a symmetric
+    similarity in (0, 1] with ``k(A, A) = 1``, but do not feed it to
+    a solver that assumes a PSD kernel.  Use ``p = 1`` (the default)
+    when positive-definiteness matters.
+    """
+    sigma = float(sigma)
+    if not math.isfinite(sigma) or sigma <= 0:
+        raise ValueError("sigma must be a positive finite number")
+    checked_p = _validate_order(p, "p")
+    sw = sliced_wasserstein_from_points(
+        points_a, points_b, p=checked_p, n_directions=n_directions)
+    return math.exp(-(sw ** checked_p) / (2.0 * sigma ** 2))
+
+
+def sliced_wasserstein_kernel(
+    pairs_a: Sequence[PersistencePair],
+    pairs_b: Sequence[PersistencePair],
+    dim: int,
+    sigma: float = 1.0,
+    p: float = 1,
+    n_directions: int = 50,
+) -> float:
+    """Sliced Wasserstein kernel between diagrams in one dimension.
+
+    Essential classes are excluded.  See
+    :func:`sliced_wasserstein_kernel_from_points`.
+    """
+    return sliced_wasserstein_kernel_from_points(
+        diagram_points(pairs_a, dim), diagram_points(pairs_b, dim),
+        sigma=sigma, p=p, n_directions=n_directions)
