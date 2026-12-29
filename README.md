@@ -215,6 +215,25 @@ way (0.21) — the win is H₀ robustness, stated as exactly that. DTM at
 a cloud point is leave-one-out (the point is excluded from its own
 neighbour list), documented in the module.
 
+## Sliced Wasserstein distance and kernel
+
+**Sliced Wasserstein** (`statistics.sliced_wasserstein`,
+`statistics.sliced_wasserstein_kernel`, and `gram_matrix(...,
+kernel='sliced')`): the sliced distance of Carrière–Cuturi–Oudot
+projects both diagrams (diagonally augmented, so cardinalities match)
+onto lines at angles πj/M and averages the exact 1D Wasserstein
+distances of the sorted projections — a quadrature over directions,
+not the Hungarian distance, and the module says so. Two exact ties to
+the Hungarian distance are pinned by tests: SW(A, A) = 0, and for a
+single point against the empty diagram SW₂ equals the exact diagonal
+cost (d − b)/2 *exactly* for any M ≥ 3. The kernel is the p = 1
+Laplace form `exp(−SW₁ / 2σ²)`, which Carrière–Cuturi–Oudot prove
+positive-definite; Gram matrices over seeded random diagram sets are
+verified PSD numerically (smallest eigenvalue ≥ −1e-8). The p = 2
+Gaussian form is included as a similarity but is *not* PSD in
+general — the suite pins a concrete counterexample (smallest
+eigenvalue ≈ −0.013) instead of hiding it.
+
 ## Benchmark: Rips persistence vs cloud size
 
 `python benchmarks/benchmark_rips.py` (median of 3 runs after a warm-up,
@@ -270,8 +289,8 @@ homologylab/
                   alpha complex filtration in 2D
   statistics.py   Landscapes, silhouette, persistence images, Betti
                   curves, general p-Wasserstein distances, diagram
-                  kernels (landscape L2, persistence-image Gaussian)
-                  and Gram matrices
+                  kernels (landscape L2, persistence-image Gaussian,
+                  sliced Wasserstein) and Gram matrices
   mapper.py       Mapper: filter functions, interval covers,
                   single-linkage clustering, nerve graphs
   witness.py      Witness complex: maxmin landmark selection and the
@@ -294,7 +313,7 @@ docs/             Interactive demo (GitHub Pages, zero build step);
 python -m pytest
 ```
 
-366 tests, all passing. The suite checks, among other things:
+373 tests, all passing. The suite checks, among other things:
 
 - **∂∘∂ = 0** for every standard complex;
 - **known Betti numbers**: circle [1, 1], filled triangle [1, 0, 0], 2-sphere [1, 0, 1],

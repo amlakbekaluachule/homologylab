@@ -84,6 +84,8 @@ from .statistics import (
     persistence_image,
     persistence_image_kernel,
     silhouette,
+    sliced_wasserstein,
+    sliced_wasserstein_kernel,
     wasserstein,
 )
 
@@ -141,6 +143,8 @@ __all__ = [
     "rips_filtration_streaming",
     "stream_rips_blocks",
     "silhouette",
+    "sliced_wasserstein",
+    "sliced_wasserstein_kernel",
     "solid_tetrahedron",
     "tetrahedron_boundary",
     "torus_grid",
