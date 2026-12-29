@@ -63,6 +63,11 @@ from .mapper import (
     pca_filter,
     radial_filter,
 )
+from .dtm import (
+    distance_to_measure,
+    dtm_filtration,
+    dtm_persistence,
+)
 from .witness import (
     maxmin_landmarks,
     witness_filtration,
@@ -103,6 +108,9 @@ __all__ = [
     "density_filter",
     "diagram_points",
     "disjoint_union",
+    "distance_to_measure",
+    "dtm_filtration",
+    "dtm_persistence",
     "eccentricity_filter",
     "evaluate_landscapes",
     "filled_triangle",
