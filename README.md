@@ -176,6 +176,27 @@ every new clique — noisy circle with 40 points, construction only, median
 of 5: max_dim=1 0.184s → 0.054s, max_dim=2 1.475s → 0.775s, identical
 simplex counts and pairs.)
 
+## Witness complex
+
+**Witness complex** (`maxmin_landmarks`, `witness_filtration`,
+`witness_persistence`): for clouds too large for Rips over every point,
+pick a small landmark set by greedy farthest-point (maxmin) sampling and
+let every data point *witness* simplices of landmarks: a simplex enters
+at `min over witnesses w of max_{v in sigma} d(w, v)`, the smallest
+radius at which some data point is simultaneously that close to all of
+its vertices. The value is sandwiched by the simplex diameter
+(`diam/2 <= value <= diam`, since landmarks are their own witnesses),
+so the witness filtration interleaves with the Rips filtration on the
+landmarks — an approximation, stated as one. The test suite measures
+the approximation against the full Rips diagram of the whole cloud:
+H₀ agrees exactly on the all-landmark circle configurations tested,
+H₁ to bottleneck ≤ 0.45, with the loop's death systematically early
+(a witness inside the loop sees the surrounding landmarks sooner than
+Rips fills across), and a 14-landmark summary of a noisy 40-point
+circle recovers its long H₁ bar within bottleneck 0.35 in both
+dimensions. Those are empirical tolerances for the tested
+configurations, not a theorem about arbitrary clouds.
+
 ## Benchmark: Rips persistence vs cloud size
 
 `python benchmarks/benchmark_rips.py` (median of 3 runs after a warm-up,
@@ -235,6 +256,8 @@ homologylab/
                   and Gram matrices
   mapper.py       Mapper: filter functions, interval covers,
                   single-linkage clustering, nerve graphs
+  witness.py      Witness complex: maxmin landmark selection and the
+                  witness filtration for large point clouds
   pointclouds.py  Seeded examples: circle, clusters, figure eight,
                   two circles, annulus, sphere, torus
 tests/            pytest suite (see below)
@@ -251,7 +274,7 @@ docs/             Interactive demo (GitHub Pages, zero build step);
 python -m pytest
 ```
 
-347 tests, all passing. The suite checks, among other things:
+357 tests, all passing. The suite checks, among other things:
 
 - **∂∘∂ = 0** for every standard complex;
 - **known Betti numbers**: circle [1, 1], filled triangle [1, 0, 0], 2-sphere [1, 0, 1],

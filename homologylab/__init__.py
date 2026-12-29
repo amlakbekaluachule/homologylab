@@ -63,6 +63,11 @@ from .mapper import (
     pca_filter,
     radial_filter,
 )
+from .witness import (
+    maxmin_landmarks,
+    witness_filtration,
+    witness_persistence,
+)
 from .statistics import (
     betti_curve,
     evaluate_landscapes,
@@ -112,6 +117,7 @@ __all__ = [
     "longest_lived",
     "mapper_graph",
     "matrix_rank_gf2",
+    "maxmin_landmarks",
     "octahedron_boundary",
     "pairwise_distances",
     "pca_filter",
@@ -133,4 +139,6 @@ __all__ = [
     "total_persistence",
     "wasserstein",
     "wasserstein1",
+    "witness_filtration",
+    "witness_persistence",
 ]
